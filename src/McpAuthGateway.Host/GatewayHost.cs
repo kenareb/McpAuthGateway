@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.RateLimiting;
+using McpAuthGateway.ApiConnectors.Northwind;
+using McpAuthGateway.ApiConnectors.OData;
 using McpAuthGateway.Core.Audit;
 using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Connectors;
@@ -19,6 +22,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using OpenTelemetry;
@@ -58,6 +62,7 @@ public static class GatewayHost
         services.AddSingleton<IToolInvocationPipeline, ToolInvocationPipeline>();
         services.TryAddSingleton<IAuditSink, LoggingAuditSink>();
         services.AddSingleton<McpResultMapper>();
+        AddNorthwind(services, builder.Configuration.GetSection(NorthwindOptions.Section));
 
         services.AddMcpServer(o => o.ServerInfo = new Implementation { Name = "McpAuthGateway", Version = typeof(GatewayHost).Assembly.GetName().Version?.ToString() ?? "0.0.0" })
             .WithHttpTransport(o => o.Stateless = true)
@@ -98,6 +103,36 @@ public static class GatewayHost
         app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
         app.MapMcp(McpPath).RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
         return app;
+    }
+
+    private static void AddNorthwind(IServiceCollection services, IConfigurationSection section)
+    {
+        services.AddOptions<NorthwindOptions>()
+            .Bind(section)
+            .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _) && o.BaseUrl.EndsWith('/'), "Northwind BaseUrl must be an absolute URI ending with '/'.")
+            .Validate(o => o.TimeoutSeconds > 0, "Northwind TimeoutSeconds must be positive.")
+            .ValidateOnStart();
+
+        services.AddHttpClient(NorthwindModel.ConnectorName, (sp, client) =>
+        {
+            var options = sp.GetRequiredService<IOptions<NorthwindOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+
+        services.AddSingleton<IApiConnector>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<NorthwindOptions>>().Value;
+            var auth = options.Credential == DownstreamAuthMode.None
+                ? ODataConnectorAuth.Anonymous
+                : new ODataConnectorAuth(options.Credential, sp.GetRequiredService<IConnectorCredentialProvider>());
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return NorthwindConnector.Create(
+                () => factory.CreateClient(NorthwindModel.ConnectorName),
+                auth,
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("McpAuthGateway.Connectors.Northwind"));
+        });
+        services.AddSingleton<IToolCatalogContributor, NorthwindTools>();
     }
 
     private static IAuthorizationDecisionPoint CreateDecisionPoint(IServiceProvider services)

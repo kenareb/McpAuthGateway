@@ -154,6 +154,8 @@ internal sealed class RecordingConnector(StepLog log, string name = "northwind")
 
     public Exception? Throw { get; set; }
 
+    public bool NotFound { get; set; }
+
     public ValueTask<ConnectorResult> InvokeAsync(ConnectorCall request, CancellationToken ct)
     {
         log.Steps.Add("connector");
@@ -163,7 +165,7 @@ internal sealed class RecordingConnector(StepLog log, string name = "northwind")
             throw Throw;
         }
 
-        return ValueTask.FromResult(new ConnectorResult(Payload));
+        return ValueTask.FromResult(NotFound ? ConnectorResult.NotFound : new ConnectorResult(Payload));
     }
 }
 

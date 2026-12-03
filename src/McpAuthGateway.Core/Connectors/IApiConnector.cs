@@ -16,7 +16,15 @@ public sealed record ConnectorCall(
     Subject OnBehalfOf,
     IReadOnlyList<RowConstraint> Constraints);
 
-public sealed record ConnectorResult(JsonElement Content);
+/// <param name="Content">Result passed to the MCP client.</param>
+/// <param name="IsNotFound">
+/// The addressed item does not exist within the permitted rows (e.g. key access filtered by a row constraint).
+/// Reported to the client exactly like an unknown or denied tool.
+/// </param>
+public sealed record ConnectorResult(JsonElement Content, bool IsNotFound = false)
+{
+    public static ConnectorResult NotFound { get; } = new(default, IsNotFound: true);
+}
 
 /// <summary>Access to a downstream API. The connector obtains credentials itself via <see cref="IConnectorCredentialProvider"/>.</summary>
 public interface IApiConnector

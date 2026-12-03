@@ -192,6 +192,19 @@ public sealed class ToolInvocationPipelineTests
     }
 
     [Fact]
+    public async Task Call_connector_not_found_is_reported_like_unknown_tool()
+    {
+        _connector.NotFound = true;
+
+        var result = await Create().InvokeAsync(TestData.Alice, "articles_query", TestData.EmptyArgs, CancellationToken.None);
+
+        result.ShouldBeNotFound();
+        var audit = _audit.Events.ShouldHaveSingleItem();
+        audit.Outcome.ShouldBe(AuditOutcome.NotFound);
+        audit.Tool.ShouldBe("articles_query");
+    }
+
+    [Fact]
     public async Task Call_unknown_tool_is_not_found_without_asking_pdp()
     {
         var result = await Create().InvokeAsync(TestData.Alice, "nope", TestData.EmptyArgs, CancellationToken.None);

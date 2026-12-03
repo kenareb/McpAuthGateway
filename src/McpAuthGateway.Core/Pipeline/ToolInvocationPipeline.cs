@@ -160,7 +160,9 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
             }
         }
 
-        return await CompleteAsync(trace, AuditOutcome.Permitted, null, new ToolSucceeded(result.Content), ct).ConfigureAwait(false);
+        return result.IsNotFound
+            ? await CompleteAsync(trace, AuditOutcome.NotFound, null, new ToolNotFound(), ct).ConfigureAwait(false)
+            : await CompleteAsync(trace, AuditOutcome.Permitted, null, new ToolSucceeded(result.Content), ct).ConfigureAwait(false);
     }
 
     private async ValueTask<(bool Failed, AnalysisResult Result)> AnalyzeAsync(ToolDescriptor tool, JsonElement arguments, CancellationToken ct)

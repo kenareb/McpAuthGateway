@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http.Headers;
 using System.Threading.Tasks;
+using McpAuthGateway.ApiConnectors.Northwind;
 using McpAuthGateway.TestKit.Fakes;
 using McpAuthGateway.TestKit.Identity;
+using McpAuthGateway.TestKit.OData;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -32,6 +34,9 @@ public class GatewayFactory : WebApplicationFactory<Program>
 
     public FakeDecisionPoint Pdp { get; } = new();
 
+    /// <summary>Stand-in for the Northwind service; the gateway never calls the public service in tests.</summary>
+    public FakeODataServer Northwind { get; } = new();
+
     public Dictionary<string, string?> Settings { get; } = new();
 
     public List<Action<IServiceCollection>> ConfigureServices { get; } = [];
@@ -43,6 +48,7 @@ public class GatewayFactory : WebApplicationFactory<Program>
         Settings["Gateway:Authorization:Provider"] = FakeDecisionPoint.ProviderName;
         Settings["Gateway:Authorization:DecisionCacheSeconds"] = "0";
         Settings["Gateway:RateLimit:PermitLimit"] = "1000";
+        Settings["Gateway:Connectors:Northwind:BaseUrl"] = FakeODataServer.BaseUrl;
         AddProvider(0, "a", TestIdentityProfile.Type, IssuerA.Issuer);
         AddProvider(1, "b", TestIdentityProfile.Type, IssuerB.Issuer);
     }
@@ -89,6 +95,7 @@ public class GatewayFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton(TestIdentityProfile.Registration);
             services.AddSingleton(Pdp.Registration);
+            services.AddHttpClient(NorthwindModel.ConnectorName).ConfigurePrimaryHttpMessageHandler(Northwind.CreateHandler);
             services.PostConfigureAll<JwtBearerOptions>(o =>
             {
                 var issuer = o.TokenValidationParameters.ValidIssuer;
@@ -118,8 +125,16 @@ public class GatewayFactory : WebApplicationFactory<Program>
             IssuerA.Dispose();
             IssuerB.Dispose();
             Untrusted.Dispose();
+            Northwind.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
         base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await Northwind.DisposeAsync().ConfigureAwait(false);
+        await base.DisposeAsync().ConfigureAwait(false);
+        GC.SuppressFinalize(this);
     }
 }

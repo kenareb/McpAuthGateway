@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Northwind.csdl.xml" LogicalName="McpAuthGateway.ApiConnectors.Northwind.Northwind.csdl.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\McpAuthGateway.Core\McpAuthGateway.Core.csproj" />
     <ProjectReference Include="..\McpAuthGateway.ApiConnectors.OData\McpAuthGateway.ApiConnectors.OData.csproj" />
   </ItemGroup>

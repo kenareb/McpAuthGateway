@@ -18,4 +18,10 @@ public static class GatewayTelemetry
     public static Histogram<double> PdpDuration { get; } = Meter.CreateHistogram<double>("mcpgw.pdp.duration", unit: "ms", description: "Latency of PDP calls.");
 
     public static Counter<long> DecisionCacheLookups { get; } = Meter.CreateCounter<long>("mcpgw.decision_cache.lookups", description: "Decision cache lookups by hit/miss.");
+
+    /// <summary>Tool arguments rejected by a query guard (invalid or disallowed query).</summary>
+    public static Counter<long> GuardRejections { get; } = Meter.CreateCounter<long>("mcpgw.guard.rejections", description: "Tool arguments rejected by a query guard.");
+
+    /// <summary>Enforcement failures that indicate misconfiguration or manipulation (alerting).</summary>
+    public static Counter<long> EnforcementFailures { get; } = Meter.CreateCounter<long>("mcpgw.enforcement.failures", description: "Constraint or response guard violations.");
 }
