@@ -129,4 +129,5 @@ it anywhere but locally.
 
 ## License
 
-[MIT](LICENSE.md)
+[MIT](LICENSE.md). Contributions require a signed [Contributor License Agreement](CLA.md); see
+[CONTRIBUTING.md](CONTRIBUTING.md).
