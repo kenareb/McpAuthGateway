@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "Microsoft.Bcl.AsyncInterfaces": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "3WA9q9yVqJp222P3x1wYIGDAkpjAku0TMUaaQV22g6L67AI0LdOIrVS7Ht2vJfLHGSPVuqN94vIr15qn+HEkHw=="
+      },
+      "Microsoft.Extensions.DependencyInjection": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "V8S3bsm50ig6JSyrbcJJ8bW2b9QLGouz+G1miK3UTaOWmMtFwNNNzUf4AleyDWUmTrWMLNnFSLEQtxmxgNQnNQ=="
+      },
+      "Microsoft.Extensions.ObjectPool": {
+        "type": "Transitive",
+        "resolved": "6.0.3",
+        "contentHash": "IbQUEZr/LxxpPxkXDmKaemMeQNPjdHfk87HtTsI18a3RVgad0NOJSRaJ20hcesqL45PLcpQHR8xrPP7wZKbFQQ=="
+      },
+      "Microsoft.Spatial": {
+        "type": "Transitive",
+        "resolved": "9.0.0",
+        "contentHash": "uFwyG8rDcw9okWR6ZMpy1y7iTgwUKricXSynmkcnMrG6Q+vjA+i/45hbMoNQKjzqFBwCGr52qLhT0V2tIzDBRw=="
+      },
+      "mcpauthgateway.apiconnectors.odata": {
+        "type": "Project",
+        "dependencies": {
+          "McpAuthGateway.Core": "[1.0.0, )",
+          "Microsoft.OData.Core": "[9.0.0, )",
+          "Microsoft.OData.Edm": "[9.0.0, )"
+        }
+      },
+      "mcpauthgateway.core": {
+        "type": "Project"
+      },
+      "Microsoft.OData.Core": {
+        "type": "CentralTransitive",
+        "requested": "[9.0.0, )",
+        "resolved": "9.0.0",
+        "contentHash": "Yw8ZCys0cJZsJLUl5SoM+sTo2l9WSgFnoqy01bwCIZzsBFAjRc4IdiY5nIx+0J+W7c4VUvvsGgPJRpSfJfpNWA==",
+        "dependencies": {
+          "Microsoft.Bcl.AsyncInterfaces": "8.0.0",
+          "Microsoft.Extensions.DependencyInjection": "8.0.0",
+          "Microsoft.Extensions.ObjectPool": "6.0.3",
+          "Microsoft.OData.Edm": "[9.0.0]",
+          "Microsoft.Spatial": "[9.0.0]"
+        }
+      },
+      "Microsoft.OData.Edm": {
+        "type": "CentralTransitive",
+        "requested": "[9.0.0, )",
+        "resolved": "9.0.0",
+        "contentHash": "jP49nokHA+HaNng1L2Bj1o4LsZLzZ+Bvy9lLASW7Cajpillf91MyciNZ5HAr8zOFlsCiFUktbPMWdYnXTOGFGQ=="
+      }
+    }
+  }
+}

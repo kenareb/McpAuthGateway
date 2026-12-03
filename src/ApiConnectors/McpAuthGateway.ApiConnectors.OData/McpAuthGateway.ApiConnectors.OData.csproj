@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.OData.Core" />
+    <PackageReference Include="Microsoft.OData.Edm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\McpAuthGateway.Core\McpAuthGateway.Core.csproj" />
+  </ItemGroup>
+
+</Project>

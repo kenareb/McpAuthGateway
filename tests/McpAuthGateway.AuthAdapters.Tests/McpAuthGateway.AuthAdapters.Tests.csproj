@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.InMemory\McpAuthGateway.AuthAdapters.InMemory.csproj" />
+    <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.Template\McpAuthGateway.AuthAdapters.Template.csproj" />
+    <ProjectReference Include="..\McpAuthGateway.TestKit\McpAuthGateway.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>

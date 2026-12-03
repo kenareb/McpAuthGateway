@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\McpAuthGateway.Core\McpAuthGateway.Core.csproj" />
+    <ProjectReference Include="..\IdentityAdapters\McpAuthGateway.IdentityAdapters.Keycloak\McpAuthGateway.IdentityAdapters.Keycloak.csproj" />
+    <ProjectReference Include="..\IdentityAdapters\McpAuthGateway.IdentityAdapters.Auth0\McpAuthGateway.IdentityAdapters.Auth0.csproj" />
+    <ProjectReference Include="..\IdentityAdapters\McpAuthGateway.IdentityAdapters.TokenExchange\McpAuthGateway.IdentityAdapters.TokenExchange.csproj" />
+    <ProjectReference Include="..\AuthAdapters\McpAuthGateway.AuthAdapters.InMemory\McpAuthGateway.AuthAdapters.InMemory.csproj" />
+    <ProjectReference Include="..\AuthAdapters\McpAuthGateway.AuthAdapters.Template\McpAuthGateway.AuthAdapters.Template.csproj" />
+    <ProjectReference Include="..\ApiConnectors\McpAuthGateway.ApiConnectors.OData\McpAuthGateway.ApiConnectors.OData.csproj" />
+    <ProjectReference Include="..\ApiConnectors\McpAuthGateway.ApiConnectors.Northwind\McpAuthGateway.ApiConnectors.Northwind.csproj" />
+  </ItemGroup>
+
+</Project>

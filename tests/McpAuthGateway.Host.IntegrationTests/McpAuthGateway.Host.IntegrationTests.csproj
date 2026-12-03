@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\McpAuthGateway.Host\McpAuthGateway.Host.csproj" />
+    <ProjectReference Include="..\McpAuthGateway.TestKit\McpAuthGateway.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>

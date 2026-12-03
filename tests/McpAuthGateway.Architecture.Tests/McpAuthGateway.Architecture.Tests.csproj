@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\McpAuthGateway.Core\McpAuthGateway.Core.csproj" />
+    <ProjectReference Include="..\..\src\McpAuthGateway.Host\McpAuthGateway.Host.csproj" />
+    <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.Keycloak\McpAuthGateway.IdentityAdapters.Keycloak.csproj" />
+    <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.Auth0\McpAuthGateway.IdentityAdapters.Auth0.csproj" />
+    <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.TokenExchange\McpAuthGateway.IdentityAdapters.TokenExchange.csproj" />
+    <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.InMemory\McpAuthGateway.AuthAdapters.InMemory.csproj" />
+    <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.Template\McpAuthGateway.AuthAdapters.Template.csproj" />
+    <ProjectReference Include="..\..\src\ApiConnectors\McpAuthGateway.ApiConnectors.OData\McpAuthGateway.ApiConnectors.OData.csproj" />
+    <ProjectReference Include="..\..\src\ApiConnectors\McpAuthGateway.ApiConnectors.Northwind\McpAuthGateway.ApiConnectors.Northwind.csproj" />
+  </ItemGroup>
+
+</Project>

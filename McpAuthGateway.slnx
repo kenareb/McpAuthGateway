@@ -1,0 +1,35 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/McpAuthGateway.Core/McpAuthGateway.Core.csproj" />
+    <Project Path="src/McpAuthGateway.Host/McpAuthGateway.Host.csproj" />
+  </Folder>
+  <Folder Name="/src/IdentityAdapters/">
+    <Project Path="src/IdentityAdapters/McpAuthGateway.IdentityAdapters.Keycloak/McpAuthGateway.IdentityAdapters.Keycloak.csproj" />
+    <Project Path="src/IdentityAdapters/McpAuthGateway.IdentityAdapters.Auth0/McpAuthGateway.IdentityAdapters.Auth0.csproj" />
+    <Project Path="src/IdentityAdapters/McpAuthGateway.IdentityAdapters.TokenExchange/McpAuthGateway.IdentityAdapters.TokenExchange.csproj" />
+  </Folder>
+  <Folder Name="/src/AuthAdapters/">
+    <Project Path="src/AuthAdapters/McpAuthGateway.AuthAdapters.InMemory/McpAuthGateway.AuthAdapters.InMemory.csproj" />
+    <Project Path="src/AuthAdapters/McpAuthGateway.AuthAdapters.Template/McpAuthGateway.AuthAdapters.Template.csproj" />
+  </Folder>
+  <Folder Name="/src/ApiConnectors/">
+    <Project Path="src/ApiConnectors/McpAuthGateway.ApiConnectors.OData/McpAuthGateway.ApiConnectors.OData.csproj" />
+    <Project Path="src/ApiConnectors/McpAuthGateway.ApiConnectors.Northwind/McpAuthGateway.ApiConnectors.Northwind.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/McpAuthGateway.TestKit/McpAuthGateway.TestKit.csproj" />
+    <Project Path="tests/McpAuthGateway.Core.Tests/McpAuthGateway.Core.Tests.csproj" />
+    <Project Path="tests/McpAuthGateway.AuthAdapters.Tests/McpAuthGateway.AuthAdapters.Tests.csproj" />
+    <Project Path="tests/McpAuthGateway.IdentityAdapters.Tests/McpAuthGateway.IdentityAdapters.Tests.csproj" />
+    <Project Path="tests/McpAuthGateway.ApiConnectors.Tests/McpAuthGateway.ApiConnectors.Tests.csproj" />
+    <Project Path="tests/McpAuthGateway.Architecture.Tests/McpAuthGateway.Architecture.Tests.csproj" />
+    <Project Path="tests/McpAuthGateway.Host.IntegrationTests/McpAuthGateway.Host.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

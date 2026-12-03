@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.Keycloak\McpAuthGateway.IdentityAdapters.Keycloak.csproj" />
+    <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.Auth0\McpAuthGateway.IdentityAdapters.Auth0.csproj" />
+    <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.TokenExchange\McpAuthGateway.IdentityAdapters.TokenExchange.csproj" />
+    <ProjectReference Include="..\McpAuthGateway.TestKit\McpAuthGateway.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>
