@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.RateLimiting;
 using McpAuthGateway.ApiConnectors.Northwind;
 using McpAuthGateway.ApiConnectors.OData;
@@ -27,10 +28,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using OpenTelemetry;
+using Polly;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -123,11 +126,27 @@ public static class GatewayHost
             .ValidateOnStart();
 
         services.AddHttpClient(NorthwindModel.ConnectorName, (sp, client) =>
-        {
-            var options = sp.GetRequiredService<IOptions<NorthwindOptions>>().Value;
-            client.BaseAddress = new Uri(options.BaseUrl);
-            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
-        });
+            {
+                var options = sp.GetRequiredService<IOptions<NorthwindOptions>>().Value;
+                client.BaseAddress = new Uri(options.BaseUrl);
+                client.Timeout = Timeout.InfiniteTimeSpan; // bounded by the resilience pipeline below
+            })
+            .AddResilienceHandler("northwind", (pipeline, context) =>
+            {
+                // Read-only GETs: total timeout → one retry on transient errors → circuit breaker → attempt timeout.
+                var options = context.ServiceProvider.GetRequiredService<IOptions<NorthwindOptions>>().Value;
+                var total = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                pipeline.AddTimeout(total);
+                pipeline.AddRetry(new HttpRetryStrategyOptions { MaxRetryAttempts = 1, Delay = TimeSpan.FromMilliseconds(200), BackoffType = DelayBackoffType.Constant, UseJitter = true });
+                pipeline.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+                {
+                    FailureRatio = 0.5,
+                    MinimumThroughput = 10,
+                    SamplingDuration = TimeSpan.FromSeconds(30),
+                    BreakDuration = TimeSpan.FromSeconds(15),
+                });
+                pipeline.AddTimeout(total / 2);
+            });
 
         services.AddSingleton<IApiConnector>(sp =>
         {
@@ -180,7 +199,13 @@ public static class GatewayHost
         var registration = services.GetServices<AuthorizationProviderRegistration>()
             .First(r => string.Equals(r.Name, settings.Provider, StringComparison.OrdinalIgnoreCase));
 
+        // Order: cache → circuit breaker → timeout → PDP. Cache hits never reach a failing PDP; timeouts count as failures.
         IAuthorizationDecisionPoint pdp = new TimeoutDecisionPoint(registration.Create(services), TimeSpan.FromMilliseconds(settings.TimeoutMs));
+        if (settings.CircuitBreakerFailures > 0)
+        {
+            pdp = new CircuitBreakerDecisionPoint(pdp, settings.CircuitBreakerFailures, TimeSpan.FromSeconds(settings.CircuitBreakerSeconds), services.GetRequiredService<TimeProvider>());
+        }
+
         if (settings.DecisionCacheSeconds > 0)
         {
             pdp = new CachingDecisionPoint(pdp, TimeSpan.FromSeconds(settings.DecisionCacheSeconds), services.GetRequiredService<TimeProvider>());

@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ApiConnectors\McpAuthGateway.ApiConnectors.OData\McpAuthGateway.ApiConnectors.OData.csproj" />
     <ProjectReference Include="..\..\src\ApiConnectors\McpAuthGateway.ApiConnectors.Northwind\McpAuthGateway.ApiConnectors.Northwind.csproj" />
     <ProjectReference Include="..\McpAuthGateway.TestKit\McpAuthGateway.TestKit.csproj" />

@@ -58,6 +58,9 @@ public sealed class FakeODataServer : IAsyncDisposable
     /// <summary>Protected mode: returns 401 unless this returns true for the request.</summary>
     public Func<HttpRequest, bool>? Authorize { get; set; }
 
+    /// <summary>Outage: every request is answered with this status code (e.g. 503).</summary>
+    public int? FailWithStatus { get; set; }
+
     public ConcurrentQueue<FakeODataRequest> Requests { get; } = new();
 
     public HttpMessageHandler CreateHandler() => _app.GetTestServer().CreateHandler();
@@ -70,6 +73,11 @@ public sealed class FakeODataServer : IAsyncDisposable
     {
         var options = context.Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString(), StringComparer.Ordinal);
         Requests.Enqueue(new FakeODataRequest(entitySet, options, context.Request.Headers.Authorization.FirstOrDefault()));
+
+        if (FailWithStatus is { } status)
+        {
+            return Results.StatusCode(status);
+        }
 
         if (Authorize is not null && !Authorize(context.Request))
         {

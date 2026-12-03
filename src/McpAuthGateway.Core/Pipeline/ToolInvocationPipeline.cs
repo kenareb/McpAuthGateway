@@ -116,14 +116,11 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
             return await CompleteAsync(trace, AuditOutcome.Indeterminate, ReasonAnalyzerError, new ToolDenied(ReasonAnalyzerError, []), ct).ConfigureAwait(false);
         }
 
-        if (analysis is AnalysisInvalid invalid)
-        {
-            return await CompleteAsync(trace, AuditOutcome.ValidationFailed, null, new ToolValidationFailed(invalid.Message), ct).ConfigureAwait(false);
-        }
-
+        // AnalysisResult is either AnalysisOk or AnalysisInvalid.
         if (analysis is not AnalysisOk ok)
         {
-            throw new UnreachableException();
+            var message = ((AnalysisInvalid)analysis.Value!).Message;
+            return await CompleteAsync(trace, AuditOutcome.ValidationFailed, null, new ToolValidationFailed(message), ct).ConfigureAwait(false);
         }
 
         trace.Resource = ok.Footprint.Resource;
@@ -200,12 +197,11 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
         }
     }
 
-    private ValueTask<ToolInvocationResult> RejectAsync(CallTrace trace, AuthorizationDecision decision, CancellationToken ct) => decision switch
-    {
-        Deny deny => CompleteAsync(trace, AuditOutcome.Denied, deny.ReasonCode, new ToolDenied(deny.ReasonCode, deny.DeniedAttributes), ct),
-        Indeterminate => CompleteAsync(trace, AuditOutcome.Indeterminate, ReasonIndeterminate, new ToolDenied(ReasonIndeterminate, []), ct),
-        Permit => throw new InvalidOperationException("Permit is not a rejection."),
-    };
+    /// <summary>Called for every decision other than <see cref="Permit"/>; anything that is not a <see cref="Deny"/> counts as indeterminate.</summary>
+    private ValueTask<ToolInvocationResult> RejectAsync(CallTrace trace, AuthorizationDecision decision, CancellationToken ct) =>
+        decision is Deny deny
+            ? CompleteAsync(trace, AuditOutcome.Denied, deny.ReasonCode, new ToolDenied(deny.ReasonCode, deny.DeniedAttributes), ct)
+            : CompleteAsync(trace, AuditOutcome.Indeterminate, ReasonIndeterminate, new ToolDenied(ReasonIndeterminate, []), ct);
 
     private async ValueTask<ToolInvocationResult> CompleteAsync(CallTrace trace, AuditOutcome outcome, string? reasonCode, ToolInvocationResult result, CancellationToken ct)
     {

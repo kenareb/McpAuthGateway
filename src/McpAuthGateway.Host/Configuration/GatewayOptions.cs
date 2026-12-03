@@ -39,6 +39,11 @@ public sealed class AuthorizationSettings
     /// <summary>0 disables the decision cache.</summary>
     public int DecisionCacheSeconds { get; set; } = 15;
 
+    /// <summary>Consecutive PDP failures that open the circuit; 0 disables the circuit breaker.</summary>
+    public int CircuitBreakerFailures { get; set; } = 5;
+
+    public int CircuitBreakerSeconds { get; set; } = 30;
+
     /// <summary>Settings of the InMemory reference PDP; used when <see cref="Provider"/> is <c>InMemory</c>.</summary>
     public InMemoryPdpSettings InMemory { get; set; } = new();
 }
@@ -117,6 +122,11 @@ internal sealed class GatewayOptionsValidator(
         if (options.Authorization.TimeoutMs <= 0)
         {
             errors.Add("Gateway:Authorization:TimeoutMs must be positive.");
+        }
+
+        if (options.Authorization.CircuitBreakerFailures < 0 || options.Authorization.CircuitBreakerSeconds <= 0)
+        {
+            errors.Add("Gateway:Authorization:CircuitBreakerFailures must not be negative and CircuitBreakerSeconds must be positive.");
         }
 
         if (options.Authorization.DecisionCacheSeconds < 0)

@@ -122,6 +122,113 @@ public sealed class ResponseGuardTests
         Should.Throw<ODataEnforcementException>(() => ODataResponseGuard.Apply(Parse("QueryProducts", "{}"), [], JsonElement.Parse(json), Root));
     }
 
+    [Fact]
+    public void Expansion_MissingIsOmitted_NullIsKept_WrongShapeFailsClosed()
+    {
+        var query = Parse("QueryProducts", """{"select":"ProductName","expand":"Order_Details($select=Quantity)"}""");
+
+        ODataResponseGuard.Apply(query, [], JsonElement.Parse("""{"value":[{"ProductName":"Chai"}]}"""), Root)
+            .Content.GetRawText().ShouldBe("""{"items":[{"ProductName":"Chai"}]}""");
+        ODataResponseGuard.Apply(query, [], JsonElement.Parse("""{"value":[{"ProductName":"Chai","Order_Details":null}]}"""), Root)
+            .Content.GetRawText().ShouldBe("""{"items":[{"ProductName":"Chai","Order_Details":null}]}""");
+        Should.Throw<ODataEnforcementException>(() =>
+            ODataResponseGuard.Apply(query, [], JsonElement.Parse("""{"value":[{"ProductName":"Chai","Order_Details":{"Quantity":1}}]}"""), Root));
+        Should.Throw<ODataEnforcementException>(() =>
+            ODataResponseGuard.Apply(query, [], JsonElement.Parse("""{"value":[{"ProductName":"Chai","Order_Details":[7]}]}"""), Root));
+    }
+
+    [Fact]
+    public void MalformedCountAndNextLink_AreIgnored()
+    {
+        var response = JsonElement.Parse("""{"@odata.count":"77","@odata.nextLink":42,"value":[]}""");
+
+        ODataResponseGuard.Apply(Parse("QueryProducts", """{"count":true}"""), [], response, Root).Content.GetRawText()
+            .ShouldBe("""{"items":[]}""");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not base64 !")]
+    [InlineData("djI6MjA")]
+    [InlineData("djE6PHNjcmlwdD4")]
+    public void Cursor_RejectsEmptyMalformedForeignAndUnsafeValues(string cursor)
+    {
+        // "djI6MjA" is "v2:20" (unknown version), "djE6PHNjcmlwdD4" is "v1:<script>".
+        ODataCursor.TryDecode(cursor, out _).ShouldBeFalse();
+        ODataCursor.TryDecode(new string('A', 401), out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void NextLink_WithoutSkipToken_YieldsNoCursor()
+    {
+        ODataResponseGuard.CursorFromNextLink("Products?$top=5", Root).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("""{"Discontinued":false,"UnitPrice":5}""", true)]
+    [InlineData("""{"Discontinued":true,"UnitPrice":5}""", false)]
+    [InlineData("""{"Discontinued":false,"UnitPrice":50}""", false)]
+    [InlineData("""{"UnitPrice":50}""", false)]
+    [InlineData("""{"UnitPrice":5}""", true)]
+    public void CompositePredicates_AreEvaluatedThreeValued(string row, bool accepted)
+    {
+        // not Discontinued and not (UnitPrice in (50, 60)); a missing Discontinued is unknown, not a violation.
+        var predicate = new AndPredicate([
+            new ComparisonPredicate("Discontinued", ComparisonOperator.Ne, [true]),
+            new NotPredicate(new ComparisonPredicate("UnitPrice", ComparisonOperator.In, [50m, 60m])),
+        ]);
+        var response = JsonElement.Parse($$"""{"value":[{{row}}]}""");
+
+        Accepts(new RowConstraint("Products", predicate), response).ShouldBe(accepted);
+    }
+
+    [Theory]
+    [InlineData("""{"ProductName":"Chai","QuantityPerUnit":null}""", true)]
+    [InlineData("""{"ProductName":"Tofu","QuantityPerUnit":"x"}""", false)]
+    [InlineData("""{"ProductName":"Ikura","QuantityPerUnit":"x"}""", true)]
+    [InlineData("""{"QuantityPerUnit":"x"}""", true)]
+    [InlineData("""{"ProductName":1,"QuantityPerUnit":true}""", false)]
+    public void OrPredicates_StringsAndNulls_AreCompared(string row, bool accepted)
+    {
+        var values = JsonElement.Parse("""["Chai","Ikura",null]""");
+        var predicate = new OrPredicate([
+            new ComparisonPredicate("QuantityPerUnit", ComparisonOperator.Eq, [values[2]]),
+            new ComparisonPredicate("ProductName", ComparisonOperator.In, [values[0], values[1]]),
+        ]);
+        var response = JsonElement.Parse($$"""{"value":[{{row}}]}""");
+
+        Accepts(new RowConstraint("Products", predicate), response).ShouldBe(accepted);
+    }
+
+    [Theory]
+    [InlineData("""{"Discontinued":true,"UnitPrice":1}""", true)]
+    [InlineData("""{"Discontinued":false,"UnitPrice":1}""", false)]
+    [InlineData("""{"Discontinued":false,"UnitPrice":"1"}""", false)]
+    public void JsonElementValues_AreUnwrapped(string row, bool accepted)
+    {
+        var values = JsonElement.Parse("""[true,1,{}]""");
+        var predicate = new AndPredicate([
+            new ComparisonPredicate("Discontinued", ComparisonOperator.Eq, [values[0]]),
+            new ComparisonPredicate("UnitPrice", ComparisonOperator.In, [values[1], values[2]]),
+        ]);
+        var response = JsonElement.Parse($$"""{"value":[{{row}}]}""");
+
+        Accepts(new RowConstraint("Products", predicate), response).ShouldBe(accepted);
+    }
+
+    private static bool Accepts(RowConstraint constraint, JsonElement response)
+    {
+        try
+        {
+            ODataResponseGuard.Apply(Parse("QueryProducts", "{}"), [constraint], response, Root);
+            return true;
+        }
+        catch (ODataEnforcementException)
+        {
+            return false;
+        }
+    }
+
     private sealed class Envelope
     {
         [System.Text.Json.Serialization.JsonPropertyName("value")]

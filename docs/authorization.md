@@ -5,6 +5,11 @@ The gateway decides nothing itself. Every check goes to an `IAuthorizationDecisi
 mandatory row constraints), `Deny` (with the denied attributes) or `Indeterminate`, which is treated like `Deny`.
 Timeouts and exceptions are `Indeterminate` as well (fail closed).
 
+Every PDP is wrapped, from the inside out, in a timeout (`Gateway:Authorization:TimeoutMs`), a circuit breaker and
+the decision cache. After `CircuitBreakerFailures` consecutive failures (default 5; 0 disables the breaker) the breaker
+opens for `CircuitBreakerSeconds` (default 30): checks fail fast as `Indeterminate` without reaching the PDP, then a
+single trial call decides whether it closes again. Calls cancelled by the client do not count as failures.
+
 `AuthAdapters.InMemory` is the reference PDP: small, deterministic, driven by a JSON policy file. It is meant for
 demos, tests and as an example; a production setup plugs in its own PDP (see `AuthAdapters.Template`).
 
