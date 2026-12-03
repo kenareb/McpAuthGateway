@@ -8,7 +8,8 @@ A skeleton of an **MCP server that acts as a policy enforcement point (PEP)** fo
 - MCP clients connect over Streamable HTTP with OAuth tokens from **Keycloak or Auth0** (both at the same time,
   selected by the token's issuer).
 - Every tool call is checked by an **external policy decision point (PDP)**: a coarse check per tool, then a
-  fine check per field after the arguments have been analyzed.
+  fine check per field after the arguments have been analyzed. Adapters for **Open Policy Agent** (Rego) and
+  **OpenFGA** (ReBAC) ship next to an in-memory reference PDP; all three decide the demo matrix identically.
 - Only after a `Permit` does the gateway call the downstream API, an **OData v4 service** (demo: a Northwind slice).
   The OData query the model writes is parsed, checked against allowlists and **rebuilt from the syntax tree**.
   Row constraints from the PDP are merged into the query (**query rewriting**), and a response guard projects the
@@ -60,7 +61,12 @@ it needs internet access.
    authorization code with PKCE, redirect to `http://localhost/*` or `http://127.0.0.1/*`). The demo users are
    alice, bob, carol and dave, with the password `MCPGW_DEMO_PASSWORD` from `docker/.env`.
 
-Stop the stack with `docker compose -f docker/docker-compose.yml down`.
+To decide with Open Policy Agent or OpenFGA instead of the in-memory PDP, set `MCPGW_PDP=Opa` (or `OpenFga`) in
+`docker/.env` and add the profile: `docker compose -f docker/docker-compose.yml --profile opa up -d --build` (or
+`--profile openfga`). The smoke test gives the same results. If port 8080 is taken, set `MCPGW_GATEWAY_PORT` and pass
+`-Gateway http://localhost:<port>/mcp` to the smoke test.
+
+Stop the stack with `docker compose -f docker/docker-compose.yml --profile opa --profile openfga down`.
 
 ### Demo users
 
@@ -72,7 +78,8 @@ Stop the stack with `docker compose -f docker/docker-compose.yml down`.
 | carol | `viewer` | articles without prices and stock, only `Discontinued eq false` (row constraint) |
 
 The policy is [src/McpAuthGateway.Host/policies/demo-policy.json](src/McpAuthGateway.Host/policies/demo-policy.json),
-served by the in-memory reference PDP ([docs/authorization.md](docs/authorization.md)).
+served by the in-memory reference PDP; the same matrix exists as Rego for OPA (`policies/opa`) and as an OpenFGA
+model with tuples (`policies/openfga`). See [docs/authorization.md](docs/authorization.md).
 
 ## Running from source
 
@@ -95,7 +102,8 @@ dotnet test --solution McpAuthGateway.slnx
 All tests run without external services: the TestKit provides a token issuer in the Keycloak and Auth0 formats,
 a fake OData server and a fake token endpoint. Tests against real services carry `Category=External` and skip
 themselves unless enabled (`MCPGW_NORTHWIND_EXTERNAL=1` for the public Northwind service; `MCPGW_KEYCLOAK_URL`,
-`MCPGW_DEMO_PASSWORD` and optionally `MCPGW_GATEWAY_CLIENT_SECRET` for the Keycloak of the Compose stack). Coverage is described in
+`MCPGW_DEMO_PASSWORD` and optionally `MCPGW_GATEWAY_CLIENT_SECRET` for the Keycloak of the Compose stack;
+`MCPGW_OPA_URL` and `MCPGW_OPENFGA_URL` for the PDP engines). Coverage is described in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Repository layout
@@ -105,7 +113,7 @@ themselves unless enabled (`MCPGW_NORTHWIND_EXTERNAL=1` for the public Northwind
 | `src/McpAuthGateway.Core` | Ports, decision model, tool catalog, pipeline, audit; no MCP SDK, ASP.NET Core or OData |
 | `src/McpAuthGateway.Host` | Composition root: MCP SDK, multi-issuer JWT, configuration, telemetry |
 | `src/IdentityAdapters` | Keycloak and Auth0 profiles (claim mapping), RFC 8693 token exchange client |
-| `src/AuthAdapters` | In-memory reference PDP, template for an HTTP PDP |
+| `src/AuthAdapters` | In-memory reference PDP, Open Policy Agent and OpenFGA adapters, template for an HTTP PDP |
 | `src/ApiConnectors` | OData base library (query guard, rewriting, response guard) and the Northwind connector |
 | `tests` | Unit, contract, guard, property-based, architecture, security and integration tests |
 | `docker` | Dockerfile, Compose file, Keycloak realm import |
@@ -115,7 +123,7 @@ themselves unless enabled (`MCPGW_NORTHWIND_EXTERNAL=1` for the public Northwind
 
 - [Architecture](docs/architecture.md) and [Architecture decision records](docs/adr/README.md)
 - [Threat model](docs/threat-model.md)
-- [Authorization and the reference PDP](docs/authorization.md)
+- [Authorization and the PDP adapters](docs/authorization.md) (InMemory, Open Policy Agent, OpenFGA)
 - [OData and the Northwind slice](docs/odata-northwind.md)
 - Identity providers: [Keycloak](docs/idp-keycloak.md), [Auth0](docs/idp-auth0.md)
 - [Token exchange](docs/token-exchange.md)
@@ -123,8 +131,8 @@ themselves unless enabled (`MCPGW_NORTHWIND_EXTERNAL=1` for the public Northwind
 
 ## Status
 
-Skeleton v1: read-only OData tools and a reference PDP. Not in scope: a production adapter for a specific
-authorization system, write operations, MCP resources and prompts. See [SECURITY.md](SECURITY.md) before running
+Skeleton v1: read-only OData tools, a reference PDP and adapters for Open Policy Agent and OpenFGA. Not in scope:
+write operations, MCP resources and prompts. See [SECURITY.md](SECURITY.md) before running
 it anywhere but locally.
 
 ## License

@@ -61,6 +61,9 @@ Run coverage per test project; with `--solution` every project writes to the sam
 ## Adding an adapter
 
 - **PDP:** implement `IAuthorizationDecisionPoint`, derive a test class from `DecisionPointContract`, register it
-  with an `AuthorizationProviderRegistration` in the host. `AuthAdapters.Template` is a starting point.
+  with an `AuthorizationProviderRegistration` in the host. `AuthAdapters.Template` is a starting point
+  (`PdpWireFormat`, `PdpHttpTransport`); the OPA and OpenFGA adapters are worked examples. Changes to the demo policy
+  go into all three versions (`policies/demo-policy.json`, `policies/opa`, `policies/openfga`); the parity test in
+  the `pdp-engines` CI job compares them.
 - **OData service:** see "Connecting another OData service" in [docs/odata-northwind.md](docs/odata-northwind.md).
 - **Identity provider:** implement `IIdentityProviderProfile` and add contract tests with TestKit tokens.

@@ -1,0 +1,123 @@
+# Demo store: the rights matrix of policies/demo-policy.json as OpenFGA tuples.
+#   fga store import --file store.fga.yaml     (docker compose does this in the openfga-init service)
+#   fga model test --tests store.fga.yaml      (runs the tests below)
+name: mcp-auth-gateway
+model_file: ./model.fga
+tuples:
+  - user: role:hr#assignee
+    relation: granted
+    object: action:employee.list
+  - user: role:hr#assignee
+    relation: granted
+    object: action:employee.read
+  - user: role:hr#assignee
+    relation: granted
+    object: action:employee.read_internal
+  - user: role:hr#assignee
+    relation: granted
+    object: action:employee.read_sensitive
+  - user: role:hr#assignee
+    relation: granted
+    object: action:article.list
+  - user: role:hr#assignee
+    relation: granted
+    object: action:article.read
+  - user: role:hr_uk#assignee
+    relation: granted
+    object: action:employee.list
+  - user: role:hr_uk#assignee
+    relation: granted
+    object: action:employee.read
+  - user: role:hr_uk#assignee
+    relation: granted
+    object: action:employee.read_internal
+  - user: role:hr_uk#assignee
+    relation: granted
+    object: action:employee.read_sensitive
+  - user: role:hr_uk#assignee
+    relation: granted
+    object: action:article.list
+  - user: role:hr_uk#assignee
+    relation: granted
+    object: action:article.read
+  - user: role:sales#assignee
+    relation: granted
+    object: action:customer.list
+  - user: role:sales#assignee
+    relation: granted
+    object: action:customer.read
+  - user: role:sales#assignee
+    relation: granted
+    object: action:customer.read_internal
+  - user: role:sales#assignee
+    relation: granted
+    object: action:customer.read_contact
+  - user: role:sales#assignee
+    relation: granted
+    object: action:article.list
+  - user: role:sales#assignee
+    relation: granted
+    object: action:article.read
+  - user: role:sales#assignee
+    relation: granted
+    object: action:article.read_stock
+  - user: role:sales#assignee
+    relation: granted
+    object: action:price.list
+  - user: role:sales#assignee
+    relation: granted
+    object: action:price.read
+  - user: role:viewer#assignee
+    relation: granted
+    object: action:article.list
+  - user: role:viewer#assignee
+    relation: granted
+    object: action:article.read
+  - user: role:hr_uk#assignee
+    relation: applies_to
+    object: row_filter:employees_uk
+  - user: role:viewer#assignee
+    relation: applies_to
+    object: row_filter:products_active
+tests:
+  - name: rights matrix
+    check:
+      - user: role:viewer#assignee
+        object: action:article.list
+        assertions:
+          granted: true
+      - user: role:viewer#assignee
+        object: action:price.read
+        assertions:
+          granted: false
+      - user: role:sales#assignee
+        object: action:price.read
+        assertions:
+          granted: true
+      - user: role:sales#assignee
+        object: action:employee.list
+        assertions:
+          granted: false
+      - user: role:hr#assignee
+        object: action:employee.read_sensitive
+        assertions:
+          granted: true
+      - user: role:hr#assignee
+        object: action:customer.list
+        assertions:
+          granted: false
+    list_objects:
+      - user: role:viewer#assignee
+        type: row_filter
+        assertions:
+          applies_to:
+            - row_filter:products_active
+      - user: role:hr_uk#assignee
+        type: row_filter
+        assertions:
+          applies_to:
+            - row_filter:employees_uk
+      - user: role:sales#assignee
+        type: row_filter
+        assertions:
+          applies_to: []

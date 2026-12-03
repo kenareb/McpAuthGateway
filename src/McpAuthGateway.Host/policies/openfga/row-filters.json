@@ -1,0 +1,13 @@
+{
+  "description": "Row filters of the OpenFGA demo store. OpenFGA decides which filters apply to a role (row_filter:<id>); the predicates live here, in the same shape as the InMemory policy.",
+  "rowFilters": {
+    "employees_uk": {
+      "entity": "Employees",
+      "predicate": { "property": "Country", "eq": "UK" }
+    },
+    "products_active": {
+      "entity": "Products",
+      "predicate": { "property": "Discontinued", "eq": false }
+    }
+  }
+}

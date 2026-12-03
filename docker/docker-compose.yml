@@ -27,6 +27,49 @@ services:
       retries: 40
       start_period: 20s
 
+  # External PDPs (optional). Select one for the gateway with MCPGW_PDP in docker/.env, e.g.
+  #   MCPGW_PDP=Opa      docker compose -f docker/docker-compose.yml --profile opa up -d --build
+  #   MCPGW_PDP=OpenFga  docker compose -f docker/docker-compose.yml --profile openfga up -d --build
+  opa:
+    image: openpolicyagent/opa:1.23.0
+    profiles: ["opa"]
+    command: ["run", "--server", "--addr=0.0.0.0:8181", "--ignore=*_test.rego", "/policies"]
+    ports:
+      - "127.0.0.1:8181:8181"
+    volumes:
+      - ../src/McpAuthGateway.Host/policies/opa:/policies:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+  openfga:
+    image: openfga/openfga:v1.23.0
+    profiles: ["openfga"]
+    # In-memory datastore: the demo store is imported again by openfga-init after every restart.
+    command: ["run", "--playground-enabled=false"]
+    ports:
+      - "127.0.0.1:8081:8080"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+  openfga-init:
+    build:
+      dockerfile_inline: |
+        FROM openfga/cli:v0.9.0 AS cli
+        FROM alpine:3.22
+        COPY --from=cli /fga /usr/local/bin/fga
+        USER 65534
+    profiles: ["openfga"]
+    depends_on:
+      - openfga
+    entrypoint: ["/bin/sh", "/store/init-store.sh"]
+    environment:
+      FGA_API_URL: http://openfga:8080
+    volumes:
+      - ../src/McpAuthGateway.Host/policies/openfga:/store:ro
+    restart: on-failure:3
+
   gateway:
     build:
       context: ..
@@ -34,7 +77,17 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
+      opa:
+        condition: service_started
+        required: false
+      openfga-init:
+        condition: service_completed_successfully
+        required: false
     environment:
+      # PDP: InMemory (default), Opa or OpenFga; the matching profile must be enabled.
+      Gateway__Authorization__Provider: ${MCPGW_PDP:-InMemory}
+      Gateway__Authorization__Opa__BaseUrl: http://opa:8181/
+      Gateway__Authorization__OpenFga__ApiUrl: http://openfga:8080/
       # appsettings.Development.json holds the Keycloak provider; inside the network Keycloak is reached as
       # http://keycloak:8080 while the tokens keep the browser-facing issuer http://localhost:8180/realms/mcp.
       ASPNETCORE_ENVIRONMENT: Development
@@ -42,7 +95,8 @@ services:
       Gateway__DownstreamAuth__TokenEndpoint: http://keycloak:8080/realms/mcp/protocol/openid-connect/token
       Gateway__DownstreamAuth__ClientSecret: ${MCPGW_GATEWAY_CLIENT_SECRET:?set MCPGW_GATEWAY_CLIENT_SECRET in docker/.env}
     ports:
-      - "127.0.0.1:8080:8080"
+      # Change the host port with MCPGW_GATEWAY_PORT if 8080 is taken (the canonical URI stays http://localhost:8080/mcp).
+      - "127.0.0.1:${MCPGW_GATEWAY_PORT:-8080}:8080"
     read_only: true
     tmpfs:
       - /tmp

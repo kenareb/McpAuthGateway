@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "mcpauthgateway.authadapters.template": {
+        "type": "Project",
+        "dependencies": {
+          "McpAuthGateway.Core": "[1.0.0, )"
+        }
+      },
+      "mcpauthgateway.core": {
+        "type": "Project"
+      }
+    }
+  }
+}

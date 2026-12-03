@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using McpAuthGateway.AuthAdapters.InMemory;
+using McpAuthGateway.AuthAdapters.Opa;
+using McpAuthGateway.AuthAdapters.OpenFga;
 using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Identity;
 using Microsoft.Extensions.Options;
@@ -46,6 +48,12 @@ public sealed class AuthorizationSettings
 
     /// <summary>Settings of the InMemory reference PDP; used when <see cref="Provider"/> is <c>InMemory</c>.</summary>
     public InMemoryPdpSettings InMemory { get; set; } = new();
+
+    /// <summary>Settings of the Open Policy Agent adapter; used when <see cref="Provider"/> is <c>Opa</c>.</summary>
+    public OpaDecisionPointOptions Opa { get; set; } = new();
+
+    /// <summary>Settings of the OpenFGA adapter; used when <see cref="Provider"/> is <c>OpenFga</c>.</summary>
+    public OpenFgaDecisionPointOptions OpenFga { get; set; } = new();
 }
 
 public sealed class InMemoryPdpSettings
@@ -119,6 +127,8 @@ internal sealed class GatewayOptionsValidator(
             errors.Add($"Gateway:Authorization:Provider '{options.Authorization.Provider}' is not registered.");
         }
 
+        ValidateAdapter(options.Authorization, errors);
+
         if (options.Authorization.TimeoutMs <= 0)
         {
             errors.Add("Gateway:Authorization:TimeoutMs must be positive.");
@@ -135,5 +145,58 @@ internal sealed class GatewayOptionsValidator(
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    /// <summary>Settings of the selected external PDP; the others are ignored.</summary>
+    private static void ValidateAdapter(AuthorizationSettings settings, List<string> errors)
+    {
+        static bool IsHttpUri(Uri? uri) => uri is { IsAbsoluteUri: true } && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+        if (string.Equals(settings.Provider, OpaDecisionPoint.ProviderName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!IsHttpUri(settings.Opa.BaseUrl))
+            {
+                errors.Add("Gateway:Authorization:Opa:BaseUrl must be an absolute http(s) URI.");
+            }
+
+            if (string.IsNullOrWhiteSpace(settings.Opa.DecisionPath))
+            {
+                errors.Add("Gateway:Authorization:Opa:DecisionPath is required.");
+            }
+
+            if (settings.Opa.Retries is < 0 or > 3)
+            {
+                errors.Add("Gateway:Authorization:Opa:Retries must be between 0 and 3.");
+            }
+        }
+
+        if (string.Equals(settings.Provider, OpenFgaDecisionPoint.ProviderName, StringComparison.OrdinalIgnoreCase))
+        {
+            var fga = settings.OpenFga;
+            if (!IsHttpUri(fga.ApiUrl))
+            {
+                errors.Add("Gateway:Authorization:OpenFga:ApiUrl must be an absolute http(s) URI.");
+            }
+
+            if (string.IsNullOrWhiteSpace(fga.StoreId) && string.IsNullOrWhiteSpace(fga.StoreName))
+            {
+                errors.Add("Gateway:Authorization:OpenFga needs a StoreId or a StoreName.");
+            }
+
+            if (fga.MaxChecksPerBatch < 1)
+            {
+                errors.Add("Gateway:Authorization:OpenFga:MaxChecksPerBatch must be positive.");
+            }
+
+            if (fga.Retries is < 0 or > 3)
+            {
+                errors.Add("Gateway:Authorization:OpenFga:Retries must be between 0 and 3.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(fga.Consistency) && fga.Consistency is not ("MINIMIZE_LATENCY" or "HIGHER_CONSISTENCY"))
+            {
+                errors.Add("Gateway:Authorization:OpenFga:Consistency must be MINIMIZE_LATENCY or HIGHER_CONSISTENCY.");
+            }
+        }
     }
 }

@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.RateLimiting;
 using McpAuthGateway.ApiConnectors.Northwind;
 using McpAuthGateway.ApiConnectors.OData;
 using McpAuthGateway.AuthAdapters.InMemory;
+using McpAuthGateway.AuthAdapters.Opa;
+using McpAuthGateway.AuthAdapters.OpenFga;
 using McpAuthGateway.Core.Audit;
 using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Connectors;
@@ -66,6 +69,10 @@ public static class GatewayHost
         services.AddSingleton<ISubjectTokenAccessor, HttpSubjectTokenAccessor>();
 
         services.AddSingleton(new AuthorizationProviderRegistration(InMemoryDecisionPoint.ProviderName, CreateInMemoryDecisionPoint));
+        services.AddSingleton(new AuthorizationProviderRegistration(OpaDecisionPoint.ProviderName, CreateOpaDecisionPoint));
+        services.AddSingleton(new AuthorizationProviderRegistration(OpenFgaDecisionPoint.ProviderName, CreateOpenFgaDecisionPoint));
+        AddPdpHttpClient(services, OpaDecisionPoint.ProviderName, o => o.Opa.ApiToken);
+        AddPdpHttpClient(services, OpenFgaDecisionPoint.ProviderName, o => o.OpenFga.ApiToken);
         services.AddSingleton<IAuthorizationDecisionPoint>(CreateDecisionPoint);
         services.AddHostedService<DecisionPointWarmup>();
         services.AddSingleton<IToolCatalog, ToolCatalog>();
@@ -222,6 +229,40 @@ public static class GatewayHost
         var path = ResolvePath(settings.PolicyFile, contentRoot);
         var policy = InMemoryPolicy.Load(path, NorthwindModel.Slice.IsConstraintTarget);
         return new InMemoryDecisionPoint(policy, settings.Fault, TimeSpan.FromMilliseconds(settings.FaultDelayMs));
+    }
+
+    /// <summary>
+    /// HTTP client of an external PDP. No resilience handler: the adapters retry transient failures themselves and the
+    /// host bounds every call with <c>Gateway:Authorization:TimeoutMs</c> and the circuit breaker.
+    /// </summary>
+    private static void AddPdpHttpClient(IServiceCollection services, string name, Func<AuthorizationSettings, string?> apiToken) =>
+        services.AddHttpClient("pdp-" + name, (sp, client) =>
+        {
+            client.Timeout = Timeout.InfiniteTimeSpan;
+            var token = apiToken(sp.GetRequiredService<IOptions<GatewayOptions>>().Value.Authorization);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+        });
+
+    private static OpaDecisionPoint CreateOpaDecisionPoint(IServiceProvider services) => new(
+        services.GetRequiredService<IHttpClientFactory>().CreateClient("pdp-" + OpaDecisionPoint.ProviderName),
+        services.GetRequiredService<IOptions<GatewayOptions>>().Value.Authorization.Opa,
+        services.GetRequiredService<TimeProvider>());
+
+    /// <summary>Row filter targets are validated against the Northwind slice, so a bad file stops the start.</summary>
+    private static OpenFgaDecisionPoint CreateOpenFgaDecisionPoint(IServiceProvider services)
+    {
+        var settings = services.GetRequiredService<IOptions<GatewayOptions>>().Value.Authorization.OpenFga;
+        var rowFilters = string.IsNullOrWhiteSpace(settings.RowFiltersFile)
+            ? OpenFgaRowFilters.Empty
+            : OpenFgaRowFilters.Load(ResolvePath(settings.RowFiltersFile, services.GetRequiredService<IHostEnvironment>().ContentRootPath), NorthwindModel.Slice.IsConstraintTarget);
+        return new OpenFgaDecisionPoint(
+            services.GetRequiredService<IHttpClientFactory>().CreateClient("pdp-" + OpenFgaDecisionPoint.ProviderName),
+            settings,
+            rowFilters,
+            services.GetRequiredService<TimeProvider>());
     }
 
     private static string ResolvePath(string path, string contentRoot)

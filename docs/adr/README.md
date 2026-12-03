@@ -17,3 +17,4 @@ decision supersedes it with a new ADR.
 | [010](010-odata-query-guard.md) | OData query guard: parse and rebuild | Accepted |
 | [011](011-testability.md) | Testability without external services | Accepted |
 | [012](012-downstream-enforcement.md) | Enforcement towards the downstream API: query rewriting | Accepted |
+| [013](013-opa-and-openfga-adapters.md) | PDP adapters for Open Policy Agent and OpenFGA | Accepted |

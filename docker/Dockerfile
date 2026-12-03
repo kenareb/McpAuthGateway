@@ -13,6 +13,8 @@ COPY src/IdentityAdapters/McpAuthGateway.IdentityAdapters.Auth0/*.csproj src/Ide
 COPY src/IdentityAdapters/McpAuthGateway.IdentityAdapters.TokenExchange/*.csproj src/IdentityAdapters/McpAuthGateway.IdentityAdapters.TokenExchange/packages.lock.json src/IdentityAdapters/McpAuthGateway.IdentityAdapters.TokenExchange/
 COPY src/AuthAdapters/McpAuthGateway.AuthAdapters.InMemory/*.csproj src/AuthAdapters/McpAuthGateway.AuthAdapters.InMemory/packages.lock.json src/AuthAdapters/McpAuthGateway.AuthAdapters.InMemory/
 COPY src/AuthAdapters/McpAuthGateway.AuthAdapters.Template/*.csproj src/AuthAdapters/McpAuthGateway.AuthAdapters.Template/packages.lock.json src/AuthAdapters/McpAuthGateway.AuthAdapters.Template/
+COPY src/AuthAdapters/McpAuthGateway.AuthAdapters.Opa/*.csproj src/AuthAdapters/McpAuthGateway.AuthAdapters.Opa/packages.lock.json src/AuthAdapters/McpAuthGateway.AuthAdapters.Opa/
+COPY src/AuthAdapters/McpAuthGateway.AuthAdapters.OpenFga/*.csproj src/AuthAdapters/McpAuthGateway.AuthAdapters.OpenFga/packages.lock.json src/AuthAdapters/McpAuthGateway.AuthAdapters.OpenFga/
 COPY src/ApiConnectors/McpAuthGateway.ApiConnectors.OData/*.csproj src/ApiConnectors/McpAuthGateway.ApiConnectors.OData/packages.lock.json src/ApiConnectors/McpAuthGateway.ApiConnectors.OData/
 COPY src/ApiConnectors/McpAuthGateway.ApiConnectors.Northwind/*.csproj src/ApiConnectors/McpAuthGateway.ApiConnectors.Northwind/packages.lock.json src/ApiConnectors/McpAuthGateway.ApiConnectors.Northwind/
 RUN dotnet restore src/McpAuthGateway.Host/McpAuthGateway.Host.csproj --locked-mode

@@ -17,6 +17,8 @@
   <Folder Name="/src/AuthAdapters/">
     <Project Path="src/AuthAdapters/McpAuthGateway.AuthAdapters.InMemory/McpAuthGateway.AuthAdapters.InMemory.csproj" />
     <Project Path="src/AuthAdapters/McpAuthGateway.AuthAdapters.Template/McpAuthGateway.AuthAdapters.Template.csproj" />
+    <Project Path="src/AuthAdapters/McpAuthGateway.AuthAdapters.Opa/McpAuthGateway.AuthAdapters.Opa.csproj" />
+    <Project Path="src/AuthAdapters/McpAuthGateway.AuthAdapters.OpenFga/McpAuthGateway.AuthAdapters.OpenFga.csproj" />
   </Folder>
   <Folder Name="/src/ApiConnectors/">
     <Project Path="src/ApiConnectors/McpAuthGateway.ApiConnectors.OData/McpAuthGateway.ApiConnectors.OData.csproj" />

@@ -629,6 +629,20 @@
           "McpAuthGateway.Core": "[1.0.0, )"
         }
       },
+      "mcpauthgateway.authadapters.opa": {
+        "type": "Project",
+        "dependencies": {
+          "McpAuthGateway.AuthAdapters.Template": "[1.0.0, )",
+          "McpAuthGateway.Core": "[1.0.0, )"
+        }
+      },
+      "mcpauthgateway.authadapters.openfga": {
+        "type": "Project",
+        "dependencies": {
+          "McpAuthGateway.AuthAdapters.Template": "[1.0.0, )",
+          "McpAuthGateway.Core": "[1.0.0, )"
+        }
+      },
       "mcpauthgateway.authadapters.template": {
         "type": "Project",
         "dependencies": {
@@ -644,6 +658,8 @@
           "McpAuthGateway.ApiConnectors.Northwind": "[1.0.0, )",
           "McpAuthGateway.ApiConnectors.OData": "[1.0.0, )",
           "McpAuthGateway.AuthAdapters.InMemory": "[1.0.0, )",
+          "McpAuthGateway.AuthAdapters.Opa": "[1.0.0, )",
+          "McpAuthGateway.AuthAdapters.OpenFga": "[1.0.0, )",
           "McpAuthGateway.AuthAdapters.Template": "[1.0.0, )",
           "McpAuthGateway.Core": "[1.0.0, )",
           "McpAuthGateway.IdentityAdapters.Auth0": "[1.0.0, )",

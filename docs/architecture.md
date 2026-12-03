@@ -44,7 +44,9 @@ flowchart TB
     end
     subgraph Auth["AuthAdapters"]
         MEM["InMemory reference PDP"]
-        TPL["HTTP PDP template"]
+        TPL["HTTP PDP template,<br/>wire format, transport"]
+        OPA["Open Policy Agent (Rego)"]
+        FGA["OpenFGA (ReBAC)"]
     end
     subgraph Api["ApiConnectors"]
         OD["OData: query guard, rewriting,<br/>response guard, cursor"]
@@ -67,12 +69,14 @@ flowchart TB
 | `IdentityAdapters.Keycloak` / `.Auth0` | Provider profiles: claim mapping to `Subject`, audience rules |
 | `IdentityAdapters.TokenExchange` | Generic RFC 8693 and client-credentials clients, credential providers, token cache |
 | `AuthAdapters.InMemory` | Reference PDP driven by a JSON policy (roles, actions, row constraints) |
-| `AuthAdapters.Template` | Commented template for an HTTP PDP |
+| `AuthAdapters.Template` | Commented template for an HTTP PDP; the neutral PDP wire format and the fail-closed HTTP transport shared by the adapters below |
+| `AuthAdapters.Opa` | PDP adapter for Open Policy Agent: the wire format becomes OPA's `input`, Rego answers in it; batch rule, policy version rule |
+| `AuthAdapters.OpenFga` | PDP adapter for OpenFGA: token roles checked as usersets with `batch-check`, row filters via `list-objects` plus a predicate file |
 | `ApiConnectors.OData` | Query guard, footprint analysis, rebuild, row-constraint rewriting, response guard, cursor |
 | `ApiConnectors.Northwind` | Demo connector: EDM snapshot, slice, tool definitions, attribute classification |
 
 The dependency rules are enforced by `McpAuthGateway.Architecture.Tests`: the core references no MCP SDK,
-ASP.NET Core or OData; adapter families do not reference each other; only the token exchange credential provider
+ASP.NET Core or OData; adapter families do not reference each other, and PDP adapters share only the template; only the token exchange credential provider
 reads the caller's raw token; credential types stay in the connector and identity layers; audit events carry no
 secrets.
 

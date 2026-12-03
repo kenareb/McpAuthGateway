@@ -52,7 +52,9 @@ try {
     Invoke-WebRequest -Method Post -Uri $Gateway -ContentType 'application/json' -Body '{}' -UseBasicParsing | Out-Null
 } catch {
     $r = $_.Exception.Response
-    Write-Output ("  HTTP {0}, WWW-Authenticate: {1}" -f [int]$r.StatusCode, $r.Headers['WWW-Authenticate'])
+    # PowerShell 7 returns an HttpResponseMessage, Windows PowerShell 5.1 an HttpWebResponse.
+    $challenge = if ($r -is [System.Net.Http.HttpResponseMessage]) { $r.Headers.WwwAuthenticate -join ', ' } else { $r.Headers['WWW-Authenticate'] }
+    Write-Output ("  HTTP {0}, WWW-Authenticate: {1}" -f [int]$r.StatusCode, $challenge)
 }
 
 Invoke-Mcp 'initialize' @{ protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name = 'smoke-test'; version = '1.0' } } | Out-Null

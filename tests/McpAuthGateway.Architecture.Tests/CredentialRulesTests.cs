@@ -22,6 +22,8 @@ public sealed class CredentialRulesTests
         "McpAuthGateway.IdentityAdapters.TokenExchange",
         "McpAuthGateway.AuthAdapters.InMemory",
         "McpAuthGateway.AuthAdapters.Template",
+        "McpAuthGateway.AuthAdapters.Opa",
+        "McpAuthGateway.AuthAdapters.OpenFga",
         "McpAuthGateway.ApiConnectors.OData",
         "McpAuthGateway.ApiConnectors.Northwind",
     ];

@@ -1,0 +1,23 @@
+model
+  schema 1.1
+
+# Demo authorization model of McpAuthGateway (ReBAC). Roles come from the caller's token: the gateway checks them as
+# usersets (role:<name>#assignee) and never sends user ids to OpenFGA. Action ids replace ":" with "." because
+# OpenFGA object ids must not contain ":" (article:list -> action:article.list).
+
+type user
+
+type role
+  relations
+    define assignee: [user]
+
+# A role grants an action, e.g. role:viewer#assignee granted action:article.list.
+type action
+  relations
+    define granted: [role#assignee]
+
+# A row filter restricts a role to some rows of one entity type. The predicate itself lives in the gateway's
+# row filter file (row-filters.json), keyed by the object id.
+type row_filter
+  relations
+    define applies_to: [role#assignee]

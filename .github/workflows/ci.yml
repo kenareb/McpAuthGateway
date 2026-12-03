@@ -40,7 +40,8 @@ jobs:
         shell: pwsh
         run: |
           $failed = $false
-          foreach ($project in Get-ChildItem tests -Filter '*.Tests.csproj' -Recurse) {
+          # '*Tests.csproj' also matches McpAuthGateway.Host.IntegrationTests.
+          foreach ($project in Get-ChildItem tests -Filter '*Tests.csproj' -Recurse) {
             $name = $project.BaseName
             dotnet test --project $project.FullName -c Release --no-build -- `
               --filter-not-trait "Category=External" `
@@ -76,6 +77,49 @@ jobs:
           $report = dotnet list McpAuthGateway.slnx package --vulnerable --include-transitive --format json | Out-String
           if ($LASTEXITCODE -ne 0) { Write-Output $report; exit 1 }
           if ($report -match '"vulnerabilities"') { Write-Output $report; Write-Error 'Vulnerable packages found.' }
+
+  # The OPA and OpenFGA demo policies: their own unit tests, then the adapters against the real engines, including
+  # the parity test that compares every decision with the InMemory reference PDP.
+  pdp-engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Only needed to interpolate the Compose file; Keycloak is not started in this job.
+      KC_ADMIN_PASSWORD: unused
+      MCPGW_DEMO_PASSWORD: unused
+      MCPGW_GATEWAY_CLIENT_SECRET: unused
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Policy tests (opa test, fga model test)
+        run: |
+          policies="$PWD/src/McpAuthGateway.Host/policies"
+          docker run --rm -v "$policies/opa:/p:ro" openpolicyagent/opa:1.23.0 check --strict /p
+          docker run --rm -v "$policies/opa:/p:ro" openpolicyagent/opa:1.23.0 test /p -v
+          docker run --rm -v "$policies/openfga:/w:ro" -w /w openfga/cli:v0.9.0 model test --tests store.fga.yaml
+
+      - name: Start OPA and OpenFGA
+        run: |
+          compose="docker compose -f docker/docker-compose.yml --profile opa --profile openfga"
+          $compose up -d --build opa openfga openfga-init
+          $compose wait openfga-init
+          for i in $(seq 1 30); do curl -fsS http://localhost:8181/health && break; sleep 1; done
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Adapters against the engines
+        env:
+          MCPGW_OPA_URL: http://localhost:8181/
+          MCPGW_OPENFGA_URL: http://localhost:8081/
+        run: |
+          dotnet restore tests/McpAuthGateway.AuthAdapters.Tests --locked-mode
+          dotnet test --project tests/McpAuthGateway.AuthAdapters.Tests --no-restore -- --filter-trait "Category=External"
+
+      - name: Engine logs
+        if: failure()
+        run: docker compose -f docker/docker-compose.yml --profile opa --profile openfga logs
 
   docker:
     runs-on: ubuntu-latest

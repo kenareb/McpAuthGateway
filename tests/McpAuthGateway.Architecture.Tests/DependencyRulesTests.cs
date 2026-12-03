@@ -16,6 +16,7 @@ public sealed class DependencyRulesTests
     private const string AuthAdapters = "McpAuthGateway.AuthAdapters";
     private const string ApiConnectors = "McpAuthGateway.ApiConnectors";
     private const string ODataConnector = "McpAuthGateway.ApiConnectors.OData";
+    private const string AuthTemplate = "McpAuthGateway.AuthAdapters.Template";
 
     private const string McpSdk = "ModelContextProtocol";
     private const string AspNetCore = "Microsoft.AspNetCore";
@@ -30,6 +31,8 @@ public sealed class DependencyRulesTests
         "McpAuthGateway.IdentityAdapters.TokenExchange",
         "McpAuthGateway.AuthAdapters.InMemory",
         "McpAuthGateway.AuthAdapters.Template",
+        "McpAuthGateway.AuthAdapters.Opa",
+        "McpAuthGateway.AuthAdapters.OpenFga",
         ODataConnector,
         "McpAuthGateway.ApiConnectors.Northwind",
     ];
@@ -50,6 +53,15 @@ public sealed class DependencyRulesTests
         {
             data.Add(assembly, [Host, IdentityAdapters, ApiConnectors]);
         }
+
+        // Within the PDP family only the template (wire format, transport) is shared; PDP adapters are interchangeable.
+        var pdpAdapters = SrcAssemblies.Where(a => a.StartsWith(AuthAdapters + ".", StringComparison.Ordinal) && a != AuthTemplate).ToList();
+        foreach (var assembly in pdpAdapters)
+        {
+            data.Add(assembly, pdpAdapters.Where(other => other != assembly).Select(other => other + ".").ToArray());
+        }
+
+        data.Add(AuthTemplate, pdpAdapters.Select(other => other + ".").ToArray());
 
         foreach (var assembly in SrcAssemblies.Where(a => a.StartsWith(ApiConnectors + ".", StringComparison.Ordinal)))
         {

@@ -34,12 +34,14 @@ shown in [architecture.md](architecture.md#data-flow).
 | 9 | **Enumeration of tools or schema** | I | Unknown and denied tools produce identical errors; validation happens only after the coarse check | `SecurityTests` |
 | 10 | **TOCTOU:** rights change between check and call | E | Fine check immediately before the call; short decision cache invalidated by policy version ([ADR-007](adr/007-decision-cache-and-policy-version.md)); the downstream API may enforce its own rights (token exchange) | cache tests |
 | 11 | **Data leaking into the model:** more data than needed reaches the context | I | Restriction in the request; default select instead of all properties; response guard drops unexpected fields and fails on rows outside constraints | response guard tests |
-| 12 | **Faulty policy:** constraint on an unknown property | D | Policy validated when loaded (startup fails); translation fails closed at runtime | InMemory policy tests |
+| 12 | **Faulty policy:** constraint on an unknown property, malformed or unknown answer of an external PDP | D | Policy and OpenFGA row filters validated when loaded (startup fails); OPA and OpenFGA answers parsed strictly, unknown shapes and unknown filter ids are `Indeterminate`; translation fails closed at runtime | InMemory policy tests, OPA and OpenFGA adapter tests |
 | 13 | **Token exchange risks:** token leak, cache shared across users, too broad scopes or audience | I, E | `SecretString`; cache key (issuer, subject, audience, scopes), expiry before `exp`; fixed audience and minimal scopes per connector; endpoint errors carry only the OAuth error code | token exchange tests |
 | 14 | **PDP outage or slow PDP** | D, E | Fail closed: timeout, circuit breaker, `Indeterminate` = deny; no break-glass mode ([ADR-005](adr/005-fail-closed.md)) | circuit breaker tests, `SecurityTests` |
 | 15 | **Sensitive data in logs and audit** | I | Audit events carry attribute names, never values or tokens; filter values are not logged | `SecurityTests` with a capturing logger, architecture test on audit types |
 | 16 | **Repudiation:** a decision cannot be traced | R | Audit event per decision with correlation ID, subject, client, action, decision, reason code, policy version, constraints | audit tests |
 | 17 | **Secrets in the public repository** | I | Secrets only in user secrets, environment variables or `docker/.env` (git-ignored); enable secret scanning and push protection on GitHub | review, `.gitignore` |
+| 18 | **Spoofed or tampered PDP:** a fake OPA or OpenFGA endpoint answers `Permit`, or the policy store is changed | S, T, E | PDP reachable only on an internal network; optional bearer token or pre-shared key (`ApiToken`, from secrets); TLS outside local demos; OpenFGA store name must be unique, model id can be pinned; policy version in every audit event | adapter tests, review |
+| 19 | **Data leaking to the PDP** | I | Only subject attributes, action, resource and attribute names (OPA); only role and action names (OpenFGA); no tokens, prompt text or filter values | adapter tests "no token/user id sent" |
 
 ## Residual risks
 

@@ -12,6 +12,8 @@
     <ProjectReference Include="..\..\src\IdentityAdapters\McpAuthGateway.IdentityAdapters.TokenExchange\McpAuthGateway.IdentityAdapters.TokenExchange.csproj" />
     <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.InMemory\McpAuthGateway.AuthAdapters.InMemory.csproj" />
     <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.Template\McpAuthGateway.AuthAdapters.Template.csproj" />
+    <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.Opa\McpAuthGateway.AuthAdapters.Opa.csproj" />
+    <ProjectReference Include="..\..\src\AuthAdapters\McpAuthGateway.AuthAdapters.OpenFga\McpAuthGateway.AuthAdapters.OpenFga.csproj" />
     <ProjectReference Include="..\..\src\ApiConnectors\McpAuthGateway.ApiConnectors.OData\McpAuthGateway.ApiConnectors.OData.csproj" />
     <ProjectReference Include="..\..\src\ApiConnectors\McpAuthGateway.ApiConnectors.Northwind\McpAuthGateway.ApiConnectors.Northwind.csproj" />
   </ItemGroup>

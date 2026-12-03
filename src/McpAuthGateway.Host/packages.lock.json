@@ -287,6 +287,20 @@
           "McpAuthGateway.Core": "[1.0.0, )"
         }
       },
+      "mcpauthgateway.authadapters.opa": {
+        "type": "Project",
+        "dependencies": {
+          "McpAuthGateway.AuthAdapters.Template": "[1.0.0, )",
+          "McpAuthGateway.Core": "[1.0.0, )"
+        }
+      },
+      "mcpauthgateway.authadapters.openfga": {
+        "type": "Project",
+        "dependencies": {
+          "McpAuthGateway.AuthAdapters.Template": "[1.0.0, )",
+          "McpAuthGateway.Core": "[1.0.0, )"
+        }
+      },
       "mcpauthgateway.authadapters.template": {
         "type": "Project",
         "dependencies": {
