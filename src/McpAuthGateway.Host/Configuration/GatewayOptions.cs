@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using McpAuthGateway.Core.Authorization;
+using McpAuthGateway.Core.Identity;
+using Microsoft.Extensions.Options;
+
+namespace McpAuthGateway.Host.Configuration;
+
+public sealed class GatewayOptions
+{
+    public const string Section = "Gateway";
+
+    /// <summary>Canonical URI of the gateway; the audience/resource value in every IdP.</summary>
+    public string CanonicalUri { get; set; } = string.Empty;
+
+    /// <summary>Whether denied attribute names are returned to the client so the model can correct itself.</summary>
+    public bool ExposeDeniedAttributes { get; set; }
+
+    public IdentitySettings Identity { get; set; } = new();
+
+    public AuthorizationSettings Authorization { get; set; } = new();
+
+    public RateLimitSettings RateLimit { get; set; } = new();
+}
+
+public sealed class IdentitySettings
+{
+    public List<IdentityProviderOptions> Providers { get; set; } = [];
+}
+
+public sealed class AuthorizationSettings
+{
+    public string Provider { get; set; } = "InMemory";
+
+    public int TimeoutMs { get; set; } = 800;
+
+    /// <summary>0 disables the decision cache.</summary>
+    public int DecisionCacheSeconds { get; set; } = 15;
+}
+
+public sealed class RateLimitSettings
+{
+    /// <summary>Requests per subject and client per window; 0 disables rate limiting.</summary>
+    public int PermitLimit { get; set; } = 60;
+
+    public int WindowSeconds { get; set; } = 60;
+}
+
+internal sealed class GatewayOptionsValidator(
+    IEnumerable<AuthorizationProviderRegistration> authorizationProviders,
+    IEnumerable<IdentityProfileRegistration> identityProfiles) : IValidateOptions<GatewayOptions>
+{
+    public ValidateOptionsResult Validate(string? name, GatewayOptions options)
+    {
+        var errors = new List<string>();
+
+        if (!Uri.TryCreate(options.CanonicalUri, UriKind.Absolute, out _))
+        {
+            errors.Add("Gateway:CanonicalUri must be an absolute URI.");
+        }
+
+        if (options.Identity.Providers.Count == 0)
+        {
+            errors.Add("Gateway:Identity:Providers must contain at least one identity provider.");
+        }
+
+        foreach (var duplicate in options.Identity.Providers.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            errors.Add($"Identity provider name '{duplicate.Key}' is used more than once.");
+        }
+
+        foreach (var duplicate in options.Identity.Providers.GroupBy(p => p.Issuer, StringComparer.Ordinal).Where(g => g.Count() > 1))
+        {
+            errors.Add($"Issuer '{duplicate.Key}' is configured more than once.");
+        }
+
+        var types = identityProfiles.Select(r => r.Type).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var provider in options.Identity.Providers)
+        {
+            if (string.IsNullOrWhiteSpace(provider.Name))
+            {
+                errors.Add("Every identity provider needs a Name.");
+            }
+
+            if (!Uri.TryCreate(provider.Issuer, UriKind.Absolute, out _))
+            {
+                errors.Add($"Identity provider '{provider.Name}': Issuer must be an absolute URI.");
+            }
+
+            if (!types.Contains(provider.Type))
+            {
+                errors.Add($"Identity provider '{provider.Name}': unknown Type '{provider.Type}'. Known: {string.Join(", ", types)}.");
+            }
+        }
+
+        if (!authorizationProviders.Any(r => string.Equals(r.Name, options.Authorization.Provider, StringComparison.OrdinalIgnoreCase)))
+        {
+            errors.Add($"Gateway:Authorization:Provider '{options.Authorization.Provider}' is not registered.");
+        }
+
+        if (options.Authorization.TimeoutMs <= 0)
+        {
+            errors.Add("Gateway:Authorization:TimeoutMs must be positive.");
+        }
+
+        if (options.Authorization.DecisionCacheSeconds < 0)
+        {
+            errors.Add("Gateway:Authorization:DecisionCacheSeconds must not be negative.");
+        }
+
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+}

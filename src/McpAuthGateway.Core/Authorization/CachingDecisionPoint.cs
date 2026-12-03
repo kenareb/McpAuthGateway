@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using McpAuthGateway.Core.Diagnostics;
 
 namespace McpAuthGateway.Core.Authorization;
 
@@ -114,6 +115,7 @@ public sealed class CachingDecisionPoint : IAuthorizationDecisionPoint
         {
             if (entry.ExpiresAt > _time.GetUtcNow())
             {
+                GatewayTelemetry.DecisionCacheLookups.Add(1, new KeyValuePair<string, object?>("result", "hit"));
                 decision = entry.Decision;
                 return true;
             }
@@ -121,6 +123,7 @@ public sealed class CachingDecisionPoint : IAuthorizationDecisionPoint
             _entries.TryRemove(key, out _);
         }
 
+        GatewayTelemetry.DecisionCacheLookups.Add(1, new KeyValuePair<string, object?>("result", "miss"));
         decision = default;
         return false;
     }

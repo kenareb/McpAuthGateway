@@ -9,6 +9,7 @@ using McpAuthGateway.Core.Analysis;
 using McpAuthGateway.Core.Audit;
 using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Connectors;
+using McpAuthGateway.Core.Diagnostics;
 using McpAuthGateway.Core.Identity;
 using McpAuthGateway.Core.Tools;
 using Microsoft.Extensions.Logging;
@@ -60,6 +61,8 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
         var requests = tools.Select(t => AuthorizationRequest.Coarse(subject, t.Permission.Action, t.Permission.ResourceType)).ToList();
 
         IReadOnlyList<AuthorizationDecision> decisions;
+        using var activity = GatewayTelemetry.ActivitySource.StartActivity("authz.check.batch");
+        var pdpStarted = _time.GetTimestamp();
         try
         {
             decisions = await _pdp.CheckBatchAsync(requests, ct).ConfigureAwait(false);
@@ -71,7 +74,12 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
         catch (Exception ex) when (!IsCallerCancellation(ex, ct))
         {
             Log.PdpFailed(_logger, ex);
+            activity?.SetStatus(ActivityStatusCode.Error);
             decisions = requests.Select(_ => (AuthorizationDecision)new Indeterminate(ex.GetType().Name)).ToList();
+        }
+        finally
+        {
+            GatewayTelemetry.PdpDuration.Record(_time.GetElapsedTime(pdpStarted).TotalMilliseconds);
         }
 
         var visible = tools.Where((_, i) => decisions[i] is Permit).ToList();
@@ -96,20 +104,15 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
         var coarse = AuthorizationRequest.Coarse(subject, tool.Permission.Action, tool.Permission.ResourceType);
         trace.Resource = coarse.Resource;
 
-        var coarseDecision = await DecideAsync(coarse, ct).ConfigureAwait(false);
+        var coarseDecision = await DecideAsync(coarse, "authz.check.coarse", ct).ConfigureAwait(false);
         if (coarseDecision is not Permit)
         {
             return await RejectAsync(trace, coarseDecision, ct).ConfigureAwait(false);
         }
 
-        AnalysisResult analysis;
-        try
+        var (analyzerFailed, analysis) = await AnalyzeAsync(tool, arguments, ct).ConfigureAwait(false);
+        if (analyzerFailed)
         {
-            analysis = await tool.Analyzer.AnalyzeAsync(tool, arguments, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (!IsCallerCancellation(ex, ct))
-        {
-            Log.AnalyzerFailed(_logger, ex, toolName);
             return await CompleteAsync(trace, AuditOutcome.Indeterminate, ReasonAnalyzerError, new ToolDenied(ReasonAnalyzerError, []), ct).ConfigureAwait(false);
         }
 
@@ -127,7 +130,7 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
         trace.Attributes = ok.Footprint.Attributes;
 
         var fine = AuthorizationRequest.Fine(subject, tool.Permission.Action, ok.Footprint.Resource, ok.Footprint.Attributes);
-        var fineDecision = await DecideAsync(fine, ct).ConfigureAwait(false);
+        var fineDecision = await DecideAsync(fine, "authz.check.fine", ct).ConfigureAwait(false);
         if (fineDecision is not Permit permit)
         {
             return await RejectAsync(trace, fineDecision, ct).ConfigureAwait(false);
@@ -142,29 +145,56 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
         }
 
         ConnectorResult result;
-        try
+        using (var connectorActivity = GatewayTelemetry.ActivitySource.StartActivity("connector.invoke"))
         {
-            result = await connector.InvokeAsync(new ConnectorCall(tool.Operation, ok.NormalizedArguments, subject, permit.Constraints), ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (!IsCallerCancellation(ex, ct))
-        {
-            Log.ConnectorFailed(_logger, ex, tool.ConnectorName, toolName);
-            return await CompleteAsync(trace, AuditOutcome.UpstreamFailed, ReasonUpstreamError, new ToolUpstreamFailed(UpstreamMessage), ct).ConfigureAwait(false);
+            connectorActivity?.SetTag("connector.name", tool.ConnectorName);
+            try
+            {
+                result = await connector.InvokeAsync(new ConnectorCall(tool.Operation, ok.NormalizedArguments, subject, permit.Constraints), ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!IsCallerCancellation(ex, ct))
+            {
+                connectorActivity?.SetStatus(ActivityStatusCode.Error);
+                Log.ConnectorFailed(_logger, ex, tool.ConnectorName, toolName);
+                return await CompleteAsync(trace, AuditOutcome.UpstreamFailed, ReasonUpstreamError, new ToolUpstreamFailed(UpstreamMessage), ct).ConfigureAwait(false);
+            }
         }
 
         return await CompleteAsync(trace, AuditOutcome.Permitted, null, new ToolSucceeded(result.Content), ct).ConfigureAwait(false);
     }
 
-    private async ValueTask<AuthorizationDecision> DecideAsync(AuthorizationRequest request, CancellationToken ct)
+    private async ValueTask<(bool Failed, AnalysisResult Result)> AnalyzeAsync(ToolDescriptor tool, JsonElement arguments, CancellationToken ct)
     {
+        using var activity = GatewayTelemetry.ActivitySource.StartActivity("tool.analyze");
+        try
+        {
+            return (false, await tool.Analyzer.AnalyzeAsync(tool, arguments, ct).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (!IsCallerCancellation(ex, ct))
+        {
+            activity?.SetStatus(ActivityStatusCode.Error);
+            Log.AnalyzerFailed(_logger, ex, tool.Name);
+            return (true, default);
+        }
+    }
+
+    private async ValueTask<AuthorizationDecision> DecideAsync(AuthorizationRequest request, string spanName, CancellationToken ct)
+    {
+        using var activity = GatewayTelemetry.ActivitySource.StartActivity(spanName);
+        var started = _time.GetTimestamp();
         try
         {
             return await _pdp.CheckAsync(request, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (!IsCallerCancellation(ex, ct))
         {
+            activity?.SetStatus(ActivityStatusCode.Error);
             Log.PdpFailed(_logger, ex);
             return new Indeterminate(ex.GetType().Name);
+        }
+        finally
+        {
+            GatewayTelemetry.PdpDuration.Record(_time.GetElapsedTime(started).TotalMilliseconds);
         }
     }
 
@@ -183,6 +213,8 @@ public sealed partial class ToolInvocationPipeline : IToolInvocationPipeline
 
     private async ValueTask WriteAuditAsync(CallTrace trace, AuditOperation operation, AuditOutcome outcome, string? reasonCode, CancellationToken ct, int? visible = null, int? hidden = null)
     {
+        GatewayTelemetry.Decisions.Add(1, new KeyValuePair<string, object?>("operation", operation.ToString()), new KeyValuePair<string, object?>("outcome", outcome.ToString()));
+
         string? policyVersion = null;
         try
         {

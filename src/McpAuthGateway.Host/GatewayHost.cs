@@ -1,0 +1,133 @@
+using System;
+using System.Linq;
+using System.Threading.RateLimiting;
+using McpAuthGateway.Core.Audit;
+using McpAuthGateway.Core.Authorization;
+using McpAuthGateway.Core.Connectors;
+using McpAuthGateway.Core.Diagnostics;
+using McpAuthGateway.Core.Pipeline;
+using McpAuthGateway.Core.Tools;
+using McpAuthGateway.Host.Authentication;
+using McpAuthGateway.Host.Configuration;
+using McpAuthGateway.Host.Mcp;
+using McpAuthGateway.Host.Observability;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+
+namespace McpAuthGateway.Host;
+
+/// <summary>Composition root of the gateway.</summary>
+public static class GatewayHost
+{
+    public const string McpPath = "/mcp";
+    private const string RateLimitPolicy = "mcp";
+
+    public static WebApplicationBuilder AddGateway(this WebApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var services = builder.Services;
+        var section = builder.Configuration.GetSection(GatewayOptions.Section);
+        var gateway = section.Get<GatewayOptions>() ?? new GatewayOptions();
+
+        services.AddOptions<GatewayOptions>().Bind(section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<GatewayOptions>, GatewayOptionsValidator>();
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddGatewayAuthentication(gateway);
+        services.AddAuthorization();
+        services.AddSingleton<IdentityProfiles>();
+        services.AddSingleton<ISubjectTokenAccessor, HttpSubjectTokenAccessor>();
+
+        services.AddSingleton<IAuthorizationDecisionPoint>(CreateDecisionPoint);
+        services.AddSingleton<IToolCatalog, ToolCatalog>();
+        services.AddSingleton<IToolInvocationPipeline, ToolInvocationPipeline>();
+        services.TryAddSingleton<IAuditSink, LoggingAuditSink>();
+        services.AddSingleton<McpResultMapper>();
+
+        services.AddMcpServer(o => o.ServerInfo = new Implementation { Name = "McpAuthGateway", Version = typeof(GatewayHost).Assembly.GetName().Version?.ToString() ?? "0.0.0" })
+            .WithHttpTransport(o => o.Stateless = true)
+            .WithListToolsHandler(McpToolHandlers.ListAsync)
+            .WithCallToolHandler(McpToolHandlers.CallAsync);
+
+        services.AddRateLimiter(o =>
+        {
+            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.AddPolicy(RateLimitPolicy, context => PartitionFor(context, gateway.RateLimit));
+        });
+
+        services.AddHealthChecks()
+            .AddCheck<PdpReadinessCheck>("pdp", tags: ["ready"])
+            .AddCheck<IdentityProviderReadinessCheck>("identity-providers", tags: ["ready"]);
+
+        var telemetry = services.AddOpenTelemetry()
+            .ConfigureResource(r => r.AddService(GatewayTelemetry.Name))
+            .WithTracing(t => t.AddSource(GatewayTelemetry.Name).AddAspNetCoreInstrumentation().AddHttpClientInstrumentation())
+            .WithMetrics(m => m.AddMeter(GatewayTelemetry.Name).AddAspNetCoreInstrumentation().AddHttpClientInstrumentation());
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+        {
+            telemetry.UseOtlpExporter();
+        }
+
+        return builder;
+    }
+
+    public static WebApplication UseGateway(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        app.UseAuthentication();
+        app.UseWhen(c => c.Request.Path.StartsWithSegments(McpPath), branch => branch.UseMiddleware<SubjectResolutionMiddleware>());
+        app.UseAuthorization();
+        app.UseRateLimiter();
+
+        app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
+        app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+        app.MapMcp(McpPath).RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
+        return app;
+    }
+
+    private static IAuthorizationDecisionPoint CreateDecisionPoint(IServiceProvider services)
+    {
+        var settings = services.GetRequiredService<IOptions<GatewayOptions>>().Value.Authorization;
+        var registration = services.GetServices<AuthorizationProviderRegistration>()
+            .First(r => string.Equals(r.Name, settings.Provider, StringComparison.OrdinalIgnoreCase));
+
+        IAuthorizationDecisionPoint pdp = new TimeoutDecisionPoint(registration.Create(services), TimeSpan.FromMilliseconds(settings.TimeoutMs));
+        if (settings.DecisionCacheSeconds > 0)
+        {
+            pdp = new CachingDecisionPoint(pdp, TimeSpan.FromSeconds(settings.DecisionCacheSeconds), services.GetRequiredService<TimeProvider>());
+        }
+
+        return pdp;
+    }
+
+    private static RateLimitPartition<string> PartitionFor(HttpContext context, RateLimitSettings settings)
+    {
+        if (settings.PermitLimit <= 0)
+        {
+            return RateLimitPartition.GetNoLimiter("unlimited");
+        }
+
+        var user = context.User;
+        var key = user.Identity?.IsAuthenticated == true
+            ? $"{user.FindFirst("iss")?.Value}|{user.FindFirst("sub")?.Value}|{user.FindFirst("azp")?.Value ?? user.FindFirst("client_id")?.Value}"
+            : "anonymous|" + context.Connection.RemoteIpAddress;
+
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = settings.PermitLimit,
+            Window = TimeSpan.FromSeconds(settings.WindowSeconds),
+            QueueLimit = 0,
+        });
+    }
+}

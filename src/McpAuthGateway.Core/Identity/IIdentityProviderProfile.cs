@@ -15,6 +15,6 @@ public interface IIdentityProviderProfile
 
     bool Matches(string issuer);
 
-    /// <summary>Maps the claims to a <see cref="Subject"/>. Missing mandatory claims throw an exception.</summary>
+    /// <summary>Maps the claims to a <see cref="Subject"/>. Missing mandatory claims throw <see cref="SubjectMappingException"/>.</summary>
     Subject MapToSubject(ClaimsPrincipal principal);
 }
