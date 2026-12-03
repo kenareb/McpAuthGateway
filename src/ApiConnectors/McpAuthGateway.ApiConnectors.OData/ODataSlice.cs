@@ -98,6 +98,10 @@ public sealed class ODataSlice
 
     public bool TryGetPolicy(string entitySet, out ODataEntitySetPolicy policy) => _policies.TryGetValue(entitySet, out policy!);
 
+    /// <summary>Whether a row constraint on <paramref name="entitySet"/>.<paramref name="property"/> can be enforced (used to validate policies at load).</summary>
+    public bool IsConstraintTarget(string entitySet, string property) =>
+        _policies.ContainsKey(entitySet) && EntitySet(entitySet).EntityType.FindProperty(property) is IEdmStructuralProperty structural && structural.Type.IsPrimitive();
+
     public IEdmEntitySet EntitySet(string name) =>
         Model.EntityContainer.FindEntitySet(name) ?? throw new InvalidOperationException($"Entity set '{name}' is not in the model.");
 

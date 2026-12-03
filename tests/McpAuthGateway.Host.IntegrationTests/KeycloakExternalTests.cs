@@ -5,7 +5,10 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using McpAuthGateway.Core.Authorization;
+using McpAuthGateway.Core.Connectors;
 using McpAuthGateway.IdentityAdapters.Keycloak;
+using McpAuthGateway.IdentityAdapters.TokenExchange;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Shouldly;
 using Xunit;
 
@@ -46,6 +49,31 @@ public sealed class KeycloakExternalTests : GatewayTestBase
         var subject = Factory.Pdp.Requests.First().Subject;
         subject.Issuer.ShouldBe($"{KeycloakUrl}/realms/mcp");
         subject.Roles.ShouldNotContain("offline_access");
+    }
+
+    /// <summary>Standard token exchange (V2) with the gateway client; additionally needs <c>MCPGW_GATEWAY_CLIENT_SECRET</c>.</summary>
+    [Fact]
+    public async Task RealKeycloak_ExchangesTheUserTokenForTheDownstreamAudience()
+    {
+        var secret = Environment.GetEnvironmentVariable("MCPGW_GATEWAY_CLIENT_SECRET");
+        Assert.SkipWhen(string.IsNullOrEmpty(KeycloakUrl) || string.IsNullOrEmpty(DemoPassword) || string.IsNullOrEmpty(secret), "MCPGW_KEYCLOAK_URL / MCPGW_DEMO_PASSWORD / MCPGW_GATEWAY_CLIENT_SECRET not set.");
+        var incoming = await PasswordGrantAsync("bob");
+        using var http = new HttpClient();
+        var client = new Rfc8693TokenExchangeClient(
+            () => http,
+            new TokenEndpointOptions { TokenEndpoint = $"{KeycloakUrl}/realms/mcp/protocol/openid-connect/token", ClientId = CanonicalUri, ClientSecret = secret },
+            TimeProvider.System);
+
+        var exchanged = await client.ExchangeAsync(
+            new TokenExchangeRequest(new SecretString(incoming), "northwind-api", new HashSet<string> { "odata.read" }, null),
+            TestContext.Current.CancellationToken);
+
+        var original = new JsonWebToken(incoming);
+        var token = new JsonWebToken(exchanged.AccessToken.Reveal());
+        token.Audiences.ShouldContain("northwind-api");
+        token.Subject.ShouldBe(original.Subject);
+        token.GetClaim("azp").Value.ShouldBe(CanonicalUri);
+        token.GetClaim("scope").Value.Split(' ').ShouldContain("odata.read");
     }
 
     private static async Task<string> PasswordGrantAsync(string user)

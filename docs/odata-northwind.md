@@ -74,16 +74,18 @@ The service does not know who is asking; it receives a query that the gateway ha
   `mcpgw.enforcement.failures` counter increments), limits the response size and accepts `@odata.nextLink` only
   inside the configured service root; the cursor carries only the `$skiptoken`, and the query including its
   constraints is rebuilt for every page.
-- **Token exchange** (prepared, phase 5): additive second enforcement in the service itself.
+- **Token exchange** (optional, `Credential=TokenExchange`): additive second enforcement in the service itself, see
+  [token-exchange.md](token-exchange.md).
 
 ## Configuration
 
-```json
+```jsonc
 "Gateway": {
   "Connectors": {
     "Northwind": {
       "BaseUrl": "https://services.odata.org/V4/Northwind/Northwind.svc/",
-      "Credential": "None",
+      "Credential": "None",          // None | ClientCredentials | TokenExchange
+      "DownstreamToken": { "Audience": "...", "Scopes": [], "CacheSeconds": 60 },   // unless Credential is None
       "TimeoutSeconds": 10
     }
   }

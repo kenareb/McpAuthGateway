@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using McpAuthGateway.AuthAdapters.InMemory;
 using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Identity;
 using Microsoft.Extensions.Options;
@@ -37,6 +38,20 @@ public sealed class AuthorizationSettings
 
     /// <summary>0 disables the decision cache.</summary>
     public int DecisionCacheSeconds { get; set; } = 15;
+
+    /// <summary>Settings of the InMemory reference PDP; used when <see cref="Provider"/> is <c>InMemory</c>.</summary>
+    public InMemoryPdpSettings InMemory { get; set; } = new();
+}
+
+public sealed class InMemoryPdpSettings
+{
+    /// <summary>Policy file; relative paths resolve against the content root, then the application directory.</summary>
+    public string PolicyFile { get; set; } = "policies/demo-policy.json";
+
+    /// <summary>Fault injection for fail-closed tests and demos. Never set this in production.</summary>
+    public InMemoryFault Fault { get; set; } = InMemoryFault.None;
+
+    public int FaultDelayMs { get; set; }
 }
 
 public sealed class RateLimitSettings

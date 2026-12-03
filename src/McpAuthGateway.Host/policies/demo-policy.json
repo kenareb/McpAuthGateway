@@ -1,0 +1,39 @@
+{
+  // Demo rights matrix for the Northwind slice (docs/authorization.md). Read by the InMemory reference PDP.
+  // Roles come from the token (Keycloak realm roles, Auth0 roles claim or permissions).
+  "description": "Demo policy for the Northwind slice.",
+  "roles": {
+    "hr": {
+      "description": "HR: all employee data, articles without stock or prices.",
+      "actions": [
+        "employee:list", "employee:read", "employee:read_internal", "employee:read_sensitive",
+        "article:list", "article:read"
+      ]
+    },
+    "hr_uk": {
+      "description": "HR for the UK only: like hr, but only employees in the UK.",
+      "actions": [
+        "employee:list", "employee:read", "employee:read_internal", "employee:read_sensitive",
+        "article:list", "article:read"
+      ],
+      "rows": {
+        "Employees": { "property": "Country", "eq": "UK" }
+      }
+    },
+    "sales": {
+      "description": "Sales: customers including contact data, articles with stock and prices.",
+      "actions": [
+        "customer:list", "customer:read", "customer:read_internal", "customer:read_contact",
+        "article:list", "article:read", "article:read_stock",
+        "price:list", "price:read"
+      ]
+    },
+    "viewer": {
+      "description": "Viewer: active articles only, no stock, no prices.",
+      "actions": [ "article:list", "article:read" ],
+      "rows": {
+        "Products": { "property": "Discontinued", "eq": false }
+      }
+    }
+  }
+}

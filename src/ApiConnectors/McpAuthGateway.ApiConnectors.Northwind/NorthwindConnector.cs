@@ -17,6 +17,9 @@ public sealed class NorthwindOptions
     /// <summary>The public demo service needs no credentials.</summary>
     public DownstreamAuthMode Credential { get; set; } = DownstreamAuthMode.None;
 
+    /// <summary>Audience and scopes of the downstream token; required unless <see cref="Credential"/> is <c>None</c>.</summary>
+    public DownstreamTokenOptions DownstreamToken { get; set; } = new();
+
     public int TimeoutSeconds { get; set; } = 10;
 }
 

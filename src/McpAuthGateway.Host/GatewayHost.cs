@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.RateLimiting;
 using McpAuthGateway.ApiConnectors.Northwind;
 using McpAuthGateway.ApiConnectors.OData;
+using McpAuthGateway.AuthAdapters.InMemory;
 using McpAuthGateway.Core.Audit;
 using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Connectors;
@@ -16,12 +19,14 @@ using McpAuthGateway.Host.Mcp;
 using McpAuthGateway.Host.Observability;
 using McpAuthGateway.IdentityAdapters.Auth0;
 using McpAuthGateway.IdentityAdapters.Keycloak;
+using McpAuthGateway.IdentityAdapters.TokenExchange;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
@@ -57,12 +62,15 @@ public static class GatewayHost
         services.AddSingleton<IdentityProfiles>();
         services.AddSingleton<ISubjectTokenAccessor, HttpSubjectTokenAccessor>();
 
+        services.AddSingleton(new AuthorizationProviderRegistration(InMemoryDecisionPoint.ProviderName, CreateInMemoryDecisionPoint));
         services.AddSingleton<IAuthorizationDecisionPoint>(CreateDecisionPoint);
+        services.AddHostedService<DecisionPointWarmup>();
         services.AddSingleton<IToolCatalog, ToolCatalog>();
         services.AddSingleton<IToolInvocationPipeline, ToolInvocationPipeline>();
         services.TryAddSingleton<IAuditSink, LoggingAuditSink>();
         services.AddSingleton<McpResultMapper>();
         AddNorthwind(services, builder.Configuration.GetSection(NorthwindOptions.Section));
+        AddDownstreamAuth(services, builder.Configuration.GetSection(TokenEndpointOptions.Section));
 
         services.AddMcpServer(o => o.ServerInfo = new Implementation { Name = "McpAuthGateway", Version = typeof(GatewayHost).Assembly.GetName().Version?.ToString() ?? "0.0.0" })
             .WithHttpTransport(o => o.Stateless = true)
@@ -111,6 +119,7 @@ public static class GatewayHost
             .Bind(section)
             .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _) && o.BaseUrl.EndsWith('/'), "Northwind BaseUrl must be an absolute URI ending with '/'.")
             .Validate(o => o.TimeoutSeconds > 0, "Northwind TimeoutSeconds must be positive.")
+            .Validate(o => o.Credential == DownstreamAuthMode.None || !string.IsNullOrWhiteSpace(o.DownstreamToken.Audience), "Northwind DownstreamToken:Audience is required unless Credential is None.")
             .ValidateOnStart();
 
         services.AddHttpClient(NorthwindModel.ConnectorName, (sp, client) =>
@@ -135,6 +144,36 @@ public static class GatewayHost
         services.AddSingleton<IToolCatalogContributor, NorthwindTools>();
     }
 
+    /// <summary>
+    /// Downstream credentials (modes ClientCredentials and TokenExchange). Created only when a connector needs them;
+    /// the token endpoint settings come from <c>Gateway:DownstreamAuth</c>, the client secret from user secrets or the environment.
+    /// </summary>
+    private static void AddDownstreamAuth(IServiceCollection services, IConfigurationSection section)
+    {
+        const string httpClientName = "token-endpoint";
+        services.AddOptions<TokenEndpointOptions>().Bind(section);
+        services.AddHttpClient(httpClientName);
+        services.TryAddSingleton<IConnectorCredentialProvider>(sp =>
+        {
+            var endpoint = sp.GetRequiredService<IOptions<TokenEndpointOptions>>().Value;
+            var time = sp.GetRequiredService<TimeProvider>();
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            HttpClient Http() => factory.CreateClient(httpClientName);
+            var connectors = new Dictionary<string, DownstreamTokenOptions>(StringComparer.OrdinalIgnoreCase)
+            {
+                [NorthwindModel.ConnectorName] = sp.GetRequiredService<IOptions<NorthwindOptions>>().Value.DownstreamToken,
+            };
+
+            return new CredentialProviderRouter(new Dictionary<DownstreamAuthMode, IConnectorCredentialProvider>
+            {
+                [DownstreamAuthMode.TokenExchange] = new TokenExchangeCredentialProvider(
+                    sp.GetRequiredService<ISubjectTokenAccessor>(), new Rfc8693TokenExchangeClient(Http, endpoint, time), connectors, time),
+                [DownstreamAuthMode.ClientCredentials] = new ClientCredentialsCredentialProvider(
+                    new ClientCredentialsTokenClient(Http, endpoint, time), connectors, time),
+            });
+        });
+    }
+
     private static IAuthorizationDecisionPoint CreateDecisionPoint(IServiceProvider services)
     {
         var settings = services.GetRequiredService<IOptions<GatewayOptions>>().Value.Authorization;
@@ -148,6 +187,27 @@ public static class GatewayHost
         }
 
         return pdp;
+    }
+
+    /// <summary>Loads the policy file; constraint targets are validated against the Northwind slice, so a bad policy stops the start.</summary>
+    private static InMemoryDecisionPoint CreateInMemoryDecisionPoint(IServiceProvider services)
+    {
+        var settings = services.GetRequiredService<IOptions<GatewayOptions>>().Value.Authorization.InMemory;
+        var contentRoot = services.GetRequiredService<IHostEnvironment>().ContentRootPath;
+        var path = ResolvePath(settings.PolicyFile, contentRoot);
+        var policy = InMemoryPolicy.Load(path, NorthwindModel.Slice.IsConstraintTarget);
+        return new InMemoryDecisionPoint(policy, settings.Fault, TimeSpan.FromMilliseconds(settings.FaultDelayMs));
+    }
+
+    private static string ResolvePath(string path, string contentRoot)
+    {
+        if (Path.IsPathRooted(path))
+        {
+            return path;
+        }
+
+        var fromContentRoot = Path.Combine(contentRoot, path);
+        return File.Exists(fromContentRoot) ? fromContentRoot : Path.Combine(AppContext.BaseDirectory, path);
     }
 
     private static RateLimitPartition<string> PartitionFor(HttpContext context, RateLimitSettings settings)

@@ -37,12 +37,19 @@ public class GatewayFactory : WebApplicationFactory<Program>
     /// <summary>Stand-in for the Northwind service; the gateway never calls the public service in tests.</summary>
     public FakeODataServer Northwind { get; } = new();
 
+    /// <summary>Token endpoint of issuer A for the downstream credential modes (token exchange, client credentials).</summary>
+    public FakeTokenEndpoint TokenEndpoint { get; }
+
     public Dictionary<string, string?> Settings { get; } = new();
 
     public List<Action<IServiceCollection>> ConfigureServices { get; } = [];
 
     public GatewayFactory()
     {
+        TokenEndpoint = new FakeTokenEndpoint(IssuerA, Audience);
+        Settings["Gateway:DownstreamAuth:TokenEndpoint"] = FakeTokenEndpoint.Url;
+        Settings["Gateway:DownstreamAuth:ClientId"] = FakeTokenEndpoint.ClientId;
+        Settings["Gateway:DownstreamAuth:ClientSecret"] = TokenEndpoint.ClientSecret;
         Settings["Gateway:CanonicalUri"] = Audience;
         Settings["Gateway:ExposeDeniedAttributes"] = "false";
         Settings["Gateway:Authorization:Provider"] = FakeDecisionPoint.ProviderName;
@@ -96,6 +103,7 @@ public class GatewayFactory : WebApplicationFactory<Program>
             services.AddSingleton(TestIdentityProfile.Registration);
             services.AddSingleton(Pdp.Registration);
             services.AddHttpClient(NorthwindModel.ConnectorName).ConfigurePrimaryHttpMessageHandler(Northwind.CreateHandler);
+            services.AddHttpClient("token-endpoint").ConfigurePrimaryHttpMessageHandler(TokenEndpoint.CreateHandler);
             services.PostConfigureAll<JwtBearerOptions>(o =>
             {
                 var issuer = o.TokenValidationParameters.ValidIssuer;
@@ -125,6 +133,7 @@ public class GatewayFactory : WebApplicationFactory<Program>
             IssuerA.Dispose();
             IssuerB.Dispose();
             Untrusted.Dispose();
+            TokenEndpoint.Dispose();
             Northwind.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 

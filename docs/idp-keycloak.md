@@ -26,7 +26,7 @@ To re-import after changing the realm file: `docker compose -f docker/docker-com
 | Realm | `mcp`, issuer `http://localhost:8180/realms/mcp` | |
 | Client scope `mcp:tools` | audience mapper → client `http://localhost:8080/mcp` | binds tokens to the gateway (`aud` = `CanonicalUri`) |
 | Client `mcp-client` | public, authorization code + PKCE (S256), `mcp:tools` as default scope | the MCP client (e.g. MCP Inspector on port 6274, loopback redirects) |
-| Client `http://localhost:8080/mcp` | confidential, no login flows, standard token exchange enabled, only `basic` and `roles` as default scopes, `odata.read` optional | the gateway itself; used for token exchange (phase 5) |
+| Client `http://localhost:8080/mcp` | confidential, no login flows, standard token exchange enabled, only `basic` and `roles` as default scopes, `odata.read` optional | the gateway itself; used for token exchange ([token-exchange.md](token-exchange.md)) |
 | Client `northwind-api` | confidential, no flows | audience of exchanged downstream tokens |
 | Client scope `odata.read` | audience mapper → `northwind-api` | requested during token exchange |
 | Realm roles | `hr`, `sales`, `viewer`, `hr_uk` | demo roles of the PDP policy |

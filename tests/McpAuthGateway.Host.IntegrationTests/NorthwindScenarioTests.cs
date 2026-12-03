@@ -1,10 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using McpAuthGateway.AuthAdapters.InMemory;
 using McpAuthGateway.Host.Mcp;
+using McpAuthGateway.IdentityAdapters.Auth0;
+using McpAuthGateway.IdentityAdapters.Keycloak;
 using McpAuthGateway.TestKit;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -13,19 +16,40 @@ using Xunit;
 
 namespace McpAuthGateway.Host.IntegrationTests;
 
-/// <summary>Demo scenarios 1â€“3 and 6â€“8 (plan section 13) end to end: MCP client â†’ gateway â†’ fake Northwind service.</summary>
-public sealed class NorthwindScenarioTests : IAsyncDisposable
+/// <summary>Scenarios 1–8 with Keycloak-shaped tokens (issuer A, realm roles).</summary>
+public sealed class KeycloakNorthwindScenarioTests : NorthwindScenarioTests
 {
+    protected override string CreateToken(string user, string[] roles) =>
+        Factory.IssuerA.CreateKeycloakToken(GatewayFactory.Audience, user, "mcp-client", roles);
+}
+
+/// <summary>Scenarios 1–8 with Auth0-shaped tokens (issuer B, namespaced roles claim).</summary>
+public sealed class Auth0NorthwindScenarioTests : NorthwindScenarioTests
+{
+    protected override string CreateToken(string user, string[] roles) =>
+        Factory.IssuerB.CreateAuth0Token(GatewayFactory.Audience, user, "mcp-client", roles, Auth0RolesClaim);
+}
+
+/// <summary>
+/// Demo scenarios 1–8 (plan section 13) end to end: MCP client → gateway → InMemory PDP with the demo policy →
+/// fake Northwind service. Derived classes run them with the token shape of each identity provider (scenario 5).
+/// </summary>
+public abstract class NorthwindScenarioTests : IAsyncDisposable
+{
+    protected const string Auth0RolesClaim = "https://mcp-gateway.example.com/roles";
     private static readonly string[] EmployeeTools = ["employees_query", "employee_get"];
     private static readonly string[] CustomerTools = ["customers_query", "customer_get"];
 
-    private readonly GatewayFactory _factory = new();
-
-    public NorthwindScenarioTests()
+    protected NorthwindScenarioTests()
     {
-        _factory.Settings["Gateway:ExposeDeniedAttributes"] = "true";
-        _factory.Pdp.Decide = DemoPolicy.Decide;
+        Factory.AddProvider(0, "keycloak", KeycloakIdentityProfile.ProfileType, Factory.IssuerA.Issuer);
+        Factory.AddProvider(1, "auth0", Auth0IdentityProfile.ProfileType, Factory.IssuerB.Issuer);
+        Factory.Settings["Gateway:Identity:Providers:1:RoleClaim"] = Auth0RolesClaim;
+        Factory.Settings["Gateway:Authorization:Provider"] = InMemoryDecisionPoint.ProviderName;
+        Factory.Settings["Gateway:ExposeDeniedAttributes"] = "true";
     }
+
+    protected GatewayFactory Factory { get; } = new();
 
     [Fact]
     public async Task Scenario1_Viewer_SeesArticlesWithoutPrices_PriceSelectAndFilterAreDenied()
@@ -81,7 +105,24 @@ public sealed class NorthwindScenarioTests : IAsyncDisposable
 
         var forAlice = await CallAsync(alice, "customers_query", new JsonObject());
         Text(forAlice).ShouldBe(McpResultMapper.UnavailableMessage);
-        _factory.Northwind.Requests.ShouldNotContain(r => r.EntitySet == "Employees" && r.Options.ContainsKey("$filter"));
+        Factory.Northwind.Requests.ShouldNotContain(r => r.EntitySet == "Employees" && r.Options.ContainsKey("$filter"));
+    }
+
+    [Fact]
+    public async Task Scenario4_UserWithoutRights_SeesNoTools_AndGetsNeutralErrors()
+    {
+        await using var eve = await ClientAsync("eve", "unknown_role");
+
+        (await ToolNamesAsync(eve)).ShouldBeEmpty();
+        var unknown = await CallAsync(eve, "no_such_tool", new JsonObject());
+        foreach (var tool in new[] { "articles_query", "employee_get", "customers_query" })
+        {
+            var result = await CallAsync(eve, tool, new JsonObject { ["id"] = 1 });
+            result.IsError.ShouldBe(true);
+            Text(result).ShouldBe(Text(unknown));
+        }
+
+        Factory.Northwind.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -93,7 +134,7 @@ public sealed class NorthwindScenarioTests : IAsyncDisposable
 
         items.Count.ShouldBe(7);
         items.ShouldAllBe(i => !i.GetProperty("Discontinued").GetBoolean());
-        _factory.Northwind.Requests.ShouldAllBe(r => r.Options["$filter"] == "(Discontinued eq true or ProductID gt 0) and Discontinued eq false");
+        Factory.Northwind.Requests.ShouldAllBe(r => r.Options["$filter"] == "(Discontinued eq true or ProductID gt 0) and Discontinued eq false");
 
         // The literal filter of the plan touches UnitPrice and is therefore denied as a whole.
         (await CallAsync(carol, "articles_query", new JsonObject { ["filter"] = "Discontinued eq true or UnitPrice gt 5" })).IsError.ShouldBe(true);
@@ -148,12 +189,18 @@ public sealed class NorthwindScenarioTests : IAsyncDisposable
 
         result.IsError.ShouldBe(true);
         Text(result).ShouldStartWith("Invalid arguments:");
-        _factory.Northwind.Requests.ShouldBeEmpty();
+        Factory.Northwind.Requests.ShouldBeEmpty();
     }
 
-    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await Factory.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
 
-    private Task<McpClient> ClientAsync(string user, string role) => _factory.CreateMcpClientAsync(GatewayFactory.Token(_factory.IssuerA, user, role));
+    protected abstract string CreateToken(string user, string[] roles);
+
+    private Task<McpClient> ClientAsync(string user, string role) => Factory.CreateMcpClientAsync(CreateToken(user, [role]));
 
     private static async Task<List<string>> ToolNamesAsync(McpClient client) =>
         (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
