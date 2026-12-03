@@ -1,3 +1,10 @@
+# Tools
+
+| Script | Purpose |
+|---|---|
+| `smoke-test.ps1` | End-to-end check of the Docker Compose stack: signs in a demo user, lists the visible tools and calls one (see the README quickstart). |
+| `coverage-summary.ps1` | Line and branch coverage per class from a Cobertura report, with an optional minimum (used by CI). |
+
 # IdP probe scripts
 
 Local scripts that verify the assumptions about the identity providers (findings in `docs/spike0-findings.md`). Tokens and secrets are never printed.

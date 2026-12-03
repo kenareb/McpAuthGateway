@@ -26,3 +26,25 @@ services:
       timeout: 5s
       retries: 40
       start_period: 20s
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      # appsettings.Development.json holds the Keycloak provider; inside the network Keycloak is reached as
+      # http://keycloak:8080 while the tokens keep the browser-facing issuer http://localhost:8180/realms/mcp.
+      ASPNETCORE_ENVIRONMENT: Development
+      Gateway__Identity__Providers__0__MetadataAddress: http://keycloak:8080/realms/mcp/.well-known/openid-configuration
+      Gateway__DownstreamAuth__TokenEndpoint: http://keycloak:8080/realms/mcp/protocol/openid-connect/token
+      Gateway__DownstreamAuth__ClientSecret: ${MCPGW_GATEWAY_CLIENT_SECRET:?set MCPGW_GATEWAY_CLIENT_SECRET in docker/.env}
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true

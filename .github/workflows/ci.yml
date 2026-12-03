@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  ContinuousIntegrationBuild: "true"
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restore (locked)
+        run: dotnet restore McpAuthGateway.slnx --locked-mode
+
+      - name: Build
+        run: dotnet build McpAuthGateway.slnx -c Release --no-restore -warnaserror
+
+      # Every test project runs once, with coverage. Tests against real services (Category=External) are excluded.
+      - name: Test with coverage
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($project in Get-ChildItem tests -Filter '*.Tests.csproj' -Recurse) {
+            $name = $project.BaseName
+            dotnet test --project $project.FullName -c Release --no-build -- `
+              --filter-not-trait "Category=External" `
+              --coverage --coverage-output-format cobertura --coverage-output "$name.cobertura.xml"
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+      # Plan section 13: pipeline and guard need at least 90 % branch coverage.
+      - name: Coverage gates
+        shell: pwsh
+        run: |
+          $root = Get-ChildItem -Recurse -Filter 'McpAuthGateway.Core.Tests.cobertura.xml' | Select-Object -First 1
+          ./tools/coverage-summary.ps1 -Report $root.FullName -Include 'McpAuthGateway.Core.Pipeline.*' -MinBranch 90
+          $odata = Get-ChildItem -Recurse -Filter 'McpAuthGateway.ApiConnectors.Tests.cobertura.xml' | Select-Object -First 1
+          ./tools/coverage-summary.ps1 -Report $odata.FullName -MinBranch 90 -Include `
+            'McpAuthGateway.ApiConnectors.OData.ODataQuery*', `
+            'McpAuthGateway.ApiConnectors.OData.ODataResponseGuard', `
+            'McpAuthGateway.ApiConnectors.OData.ODataCursor', `
+            'McpAuthGateway.ApiConnectors.OData.RowConstraintTranslator'
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: "**/TestResults/*.cobertura.xml"
+          if-no-files-found: ignore
+
+      - name: Vulnerable packages
+        shell: pwsh
+        run: |
+          $report = dotnet list McpAuthGateway.slnx package --vulnerable --include-transitive --format json | Out-String
+          if ($LASTEXITCODE -ne 0) { Write-Output $report; exit 1 }
+          if ($report -match '"vulnerabilities"') { Write-Output $report; Write-Error 'Vulnerable packages found.' }
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t mcp-auth-gateway:ci .
