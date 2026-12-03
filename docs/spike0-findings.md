@@ -1,29 +1,29 @@
-# Spike 0 – Befunde (Stand 2026-12-02)
+# Spike 0 – Findings (as of 2026-12-02)
 
-Status: **weitgehend abgeschlossen**, offen ist nur Auth0 (braucht Tenant-Zugang).
-Umgebungen: Linux-VM (erste Runde) und Windows 10 lokal mit .NET SDK 11.0.100 (winget), Docker 29.2.1, Keycloak 26.4.7.
+Status: **largely complete**; only Auth0 is still open (requires tenant access).
+Environments: Linux VM (first round) and local Windows 10 with .NET SDK 11.0.100 (winget), Docker 29.2.1, Keycloak 26.4.7.
 
-| Frage (Plan 16.3) | Befund | Auswirkung |
+| Question (plan 16.3) | Finding | Consequence |
 |---|---|---|
-| .NET-11-SDK / NuGet / Docker | SDK 11.0.100 auf Linux (`dotnet-install.sh`) und Windows (winget) installiert, NuGet erreichbar, Docker lokal verfügbar. | Build, Tests und Keycloak laufen lokal. |
-| `Microsoft.OData.Core` / `Edm` unter net11.0 | Version 9.0.0 restored, baut und läuft. | Risiko 7 entschärft. |
-| AST-basierte Filterverknüpfung | `uri.Filter = new FilterClause(new BinaryOperatorNode(And, userFilter, constraint), rangeVariable)` und `uri.BuildUri(...)` erzeugen `(Country eq 'DE' or LastName eq 'X') and Country eq 'UK'`; die Klammern setzt der Builder selbst. | ADR-010/012: Fallback nicht nötig. **Plankorrektur:** Neuaufbau über die Erweiterung `ODataUri.BuildUri`, nicht über eine Klasse `ODataUriBuilder`. |
-| C# 15 Union Types | `public union AuthorizationDecision(Permit, Deny, Indeterminate);` kompiliert. Ein `switch` über alle Fälle ist warnungsfrei; fehlt ein Fall, meldet der Compiler **CS8509** mit dem Namen des fehlenden Falls. Mit `TreatWarningsAsErrors` ist das ein Build-Fehler. | ADR-004: Union Types verwenden, kein Fallback auf `abstract record` nötig. |
-| MCP-SDK 2.4.0 – Erweiterungspunkte | Paket liefert `lib/net10.0` (läuft unter net11.0). Geprüft mit Minimalserver und echtem SDK-Client (`spikes/Spike2`): `WithListToolsHandler`/`WithCallToolHandler` ersetzen die Attribut-Registrierung vollständig; `RequestContext.User` liefert den `ClaimsPrincipal`, `RequestContext.Services` den Request-Scope (`IHttpContextAccessor` funktioniert). Zusätzlich gibt es Request-Filter (`WithRequestFilters` → `AddListToolsFilter`/`AddCallToolFilter`). Fachliche Ablehnung als `CallToolResult { IsError = true }` kommt beim Client als Tool-Fehler an. | ADR-002: Handler-Ansatz wie geplant; Pipeline hängt an den beiden Handlern. |
-| MCP-SDK – Auth und Resource Metadata | `AddAuthentication().AddJwtBearer().AddMcp(o => o.ResourceMetadata = …)` mit `DefaultChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme`: Ohne Token kommt **401** mit `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"` (pfadbezogen nach RFC 9728). Die Metadaten enthalten `resource` und beide `authorization_servers`. | Eigener Metadaten-Endpunkt entfällt; Multi-Issuer-Policy-Scheme muss nur als Authenticate-Scheme davor (nicht im Spike geprüft, Standard-ASP.NET-Core). |
-| MCP-SDK – Stateless und Hybridmodus | `WithHttpTransport(o => o.Stateless = true)`: Client mit Revision **2026-07-28** und mit **2025-11-25** funktionieren beide, jeweils ohne Session-ID; Tool-Filterung je Rolle wirkt in beiden Versionen. | Risiko 10 entschärft; Kompatibilitätstest in Phase 2 übernehmen. |
-| Rollen-Claims Keycloak | Keycloak 26.4.7: `sub` = UUID, `azp` = MCP-Client, `scope` enthält `mcp:tools`, Rollen unter `realm_access.roles` (zusätzlich `default-roles-<realm>`, `offline_access`, `uma_authorization`). | Mapping wie Plan 9.3; Standardrollen beim Mapping ignorieren oder im PDP bedeutungslos lassen. |
-| Keycloak – Audience | Client-Scope mit `oidc-audience-mapper` setzt `aud` zuverlässig (`included.client.audience` und `included.custom.audience`). Der Parameter `resource` (RFC 8707) allein wurde **ignoriert** (`aud` nur `account`; geprüft mit Password Grant). | Audience wie geplant per Mapper erzwingen (Risiko 4 bestätigt). |
-| Keycloak – Standard Token Exchange V2 | Funktioniert mit `standard.token.exchange.enabled=true`. **Bedingung:** Die Client-ID des tauschenden Gateways muss im `aud` des Eingangstokens stehen; sonst `access_denied: Client is not within the token audience`. Lösung: **Client-ID des Gateway-Clients = `CanonicalUri`**. Ergebnis-Token: `sub` des Nutzers, `aud = northwind-api`, `azp = Gateway`, Scope `odata.read` (plus Default-Scopes `profile email`), Rollen bleiben erhalten. **Kein `act`-Claim.** | ADR-012 bestätigt (Keycloak-Pfad umsetzbar). Realm-Import: Gateway-Client mit ID = kanonische URI; Default-Scopes am Gateway-Client entfernen, damit nur minimale Scopes im getauschten Token stehen. Delegation (`act`) nicht verfügbar. |
-| Auth0 (Claims, Resource-Profil, Custom Token Exchange) | nicht geprüft – braucht Zugang zum vorhandenen Tenant. | offen; lokal bei dir nach Checkliste |
+| .NET 11 SDK / NuGet / Docker | SDK 11.0.100 installed on Linux (`dotnet-install.sh`) and Windows (winget), NuGet reachable, Docker available locally. | Build, tests and Keycloak run locally. |
+| `Microsoft.OData.Core` / `Edm` on net11.0 | Version 9.0.0 restores, builds and runs. | Risk 7 mitigated. |
+| AST-based filter combination | `uri.Filter = new FilterClause(new BinaryOperatorNode(And, userFilter, constraint), rangeVariable)` and `uri.BuildUri(...)` produce `(Country eq 'DE' or LastName eq 'X') and Country eq 'UK'`; the builder adds the parentheses itself. | ADR-010/012: no fallback needed. **Plan correction:** rebuild via the `ODataUri.BuildUri` extension, not via an `ODataUriBuilder` class. |
+| C# 15 union types | `public union AuthorizationDecision(Permit, Deny, Indeterminate);` compiles. A `switch` covering all cases has no warning; if a case is missing, the compiler reports **CS8509** naming the missing case. With `TreatWarningsAsErrors` this is a build error. | ADR-004: use union types, no fallback to `abstract record` needed. |
+| MCP SDK 2.4.0 – extension points | The package ships `lib/net10.0` (runs on net11.0). Verified with a minimal server and the real SDK client: `WithListToolsHandler`/`WithCallToolHandler` fully replace attribute-based registration; `RequestContext.User` provides the `ClaimsPrincipal`, `RequestContext.Services` the request scope (`IHttpContextAccessor` works). Request filters are available as well (`WithRequestFilters` → `AddListToolsFilter`/`AddCallToolFilter`). A business rejection as `CallToolResult { IsError = true }` reaches the client as a tool error. | ADR-002: handler approach as planned; the pipeline hooks into the two handlers. |
+| MCP SDK – auth and resource metadata | `AddAuthentication().AddJwtBearer().AddMcp(o => o.ResourceMetadata = …)` with `DefaultChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme`: without a token the server returns **401** with `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"` (path-specific per RFC 9728). The metadata contains `resource` and both `authorization_servers`. | No custom metadata endpoint needed; the multi-issuer policy scheme only has to sit in front as authenticate scheme (not verified in the spike; standard ASP.NET Core). |
+| MCP SDK – stateless and hybrid mode | `WithHttpTransport(o => o.Stateless = true)`: clients using revision **2026-07-28** and **2025-11-25** both work, each without a session ID; per-role tool filtering works in both versions. | Risk 10 mitigated; adopt the compatibility test in phase 2. |
+| Keycloak role claims | Keycloak 26.4.7: `sub` = UUID, `azp` = MCP client, `scope` contains `mcp:tools`, roles under `realm_access.roles` (plus `default-roles-<realm>`, `offline_access`, `uma_authorization`). | Mapping as in plan 9.3; ignore the default roles during mapping or keep them meaningless in the PDP. |
+| Keycloak – audience | A client scope with `oidc-audience-mapper` reliably sets `aud` (`included.client.audience` and `included.custom.audience`). The `resource` parameter (RFC 8707) alone was **ignored** (`aud` only `account`; tested with the password grant). | Enforce the audience via mapper as planned (risk 4 confirmed). |
+| Keycloak – standard token exchange V2 | Works with `standard.token.exchange.enabled=true`. **Condition:** the client ID of the exchanging gateway must be in the `aud` of the incoming token; otherwise `access_denied: Client is not within the token audience`. Solution: **gateway client ID = `CanonicalUri`**. Resulting token: user's `sub`, `aud = northwind-api`, `azp = gateway`, scope `odata.read` (plus default scopes `profile email`), roles are preserved. **No `act` claim.** | ADR-012 confirmed (Keycloak path feasible). Realm import: gateway client with ID = canonical URI; remove default scopes from the gateway client so that the exchanged token carries only minimal scopes. Delegation (`act`) not available. |
+| Auth0 (claims, resource profile, custom token exchange) | Not verified – requires access to the existing tenant. | Open; run locally with `tools/auth0-probe.ps1`. |
 
 Code:
-- Die Wegwerf-Prototypen (OData, Union Types, MCP-SDK) wurden nach der Auswertung gelöscht; die Befunde oben sind maßgeblich und fließen in Phase 1 und 2 in den echten Code ein.
-- `tools/keycloak-probe.ps1` und `tools/auth0-probe.ps1` bleiben als wiederholbare IdP-Prüfungen (siehe `tools/README.md`).
+- The throwaway prototypes (OData, union types, MCP SDK) were deleted after evaluation; the findings above are authoritative and feed into the real code in phases 1 and 2.
+- `tools/keycloak-probe.ps1` and `tools/auth0-probe.ps1` remain as repeatable IdP checks (see `tools/README.md`).
 
-## Auswirkungen auf Plan und ADRs
-- ADR-002: Handler (`WithListToolsHandler`/`WithCallToolHandler`) + `AddMcp`-Authentifizierung, Stateless-Betrieb.
-- ADR-004: C# 15 Union Types.
-- ADR-010: Neuaufbau über `ODataUri.BuildUri`.
-- ADR-012: bestätigt; Keycloak-Token-Exchange in Phase 5 umsetzbar, mit Client-ID = `CanonicalUri` und ohne `act`.
-- Plantext 5.x/10.4: `ODataUriBuilder` → `ODataUri.BuildUri`.
+## Impact on plan and ADRs
+- ADR-002: handlers (`WithListToolsHandler`/`WithCallToolHandler`) + `AddMcp` authentication, stateless operation.
+- ADR-004: C# 15 union types.
+- ADR-010: rebuild via `ODataUri.BuildUri`.
+- ADR-012: confirmed; Keycloak token exchange feasible in phase 5, with client ID = `CanonicalUri` and without `act`.
+- Plan text 5.x/10.4: `ODataUriBuilder` → `ODataUri.BuildUri`.

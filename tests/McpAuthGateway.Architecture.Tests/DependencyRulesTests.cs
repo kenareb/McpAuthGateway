@@ -81,6 +81,6 @@ public sealed class DependencyRulesTests
             .GetResult();
 
         IEnumerable<string> offenders = result.FailingTypeNames ?? [];
-        result.IsSuccessful.ShouldBeTrue($"{assemblyName} hängt ab von [{string.Join(", ", forbidden)}]: {string.Join(", ", offenders)}");
+        result.IsSuccessful.ShouldBeTrue($"{assemblyName} depends on [{string.Join(", ", forbidden)}]: {string.Join(", ", offenders)}");
     }
 }

@@ -1,55 +1,55 @@
-# IdP-Prüfskripte
+# IdP probe scripts
 
-Lokale Skripte, mit denen die Annahmen zu den Identity Providern geprüft werden (Befunde in `docs/spike0-findings.md`). Tokens und Secrets werden nicht ausgegeben.
+Local scripts that verify the assumptions about the identity providers (findings in `docs/spike0-findings.md`). Tokens and secrets are never printed.
 
-| Skript | Zweck |
+| Script | Purpose |
 |---|---|
-| `keycloak-probe.ps1` | Startet Keycloak im Docker (Container `mcp-kc-spike`), legt Realm, Scopes, Clients und Testnutzer an, prüft Claims, Audience, `resource` und Standard Token Exchange. Passwörter werden zufällig erzeugt. Container danach mit `docker rm -f mcp-kc-spike` entfernen. |
-| `auth0-probe.ps1` | Prüft im vorhandenen Tenant Metadaten, Resource Parameter Compatibility Profile, Claim-Formen und Custom Token Exchange. Ergebnis in `tools/out/auth0-findings.json` (git-ignoriert). |
+| `keycloak-probe.ps1` | Starts Keycloak in Docker (container `mcp-kc-spike`), creates realm, scopes, clients and a test user, and checks claims, audience, `resource` and standard token exchange. Passwords are generated randomly. Remove the container afterwards with `docker rm -f mcp-kc-spike`. |
+| `auth0-probe.ps1` | Checks metadata, the Resource Parameter Compatibility Profile, claim shapes and custom token exchange in the existing tenant. Result in `tools/out/auth0-findings.json` (git-ignored). |
 
 # Auth0
 
-Das Skript läuft lokal. Du meldest dich im Browser selbst an.
+The script runs locally. You sign in yourself in the browser.
 
-## Tenant vorbereiten
+## Prepare the tenant
 
-1. **API** anlegen: Identifier = `http://localhost:5199` (CanonicalUri des Spikes).
-   - RBAC aktivieren, „Add Permissions in the Access Token“ aktivieren.
-   - Permissions anlegen, z. B. `employee:list`, `article:list`.
-2. **Tenant-Settings → Advanced**: „Resource Parameter Compatibility Profile“ und „Include Issuer in Authorization Responses“ aktivieren.
-3. **Application** für den MCP-Client: Typ *Native*, Allowed Callback URL `http://localhost:8765/callback`, Grant „Authorization Code“.
-4. **Rolle** `hr` mit den Permissions der API, **Testnutzer** (z. B. alice) mit der Rolle.
-5. Optional für Custom Token Exchange:
-   - Downstream-API, z. B. Identifier `https://northwind-api.example.com` mit Scope `odata.read`.
-   - Gateway-App (Regular Web App/M2M) mit Zugriff auf die Downstream-API.
-   - Custom Token Exchange Profile mit eigenem `subject_token_type` (z. B. `urn:mcp-gateway:access-token`) und zugehöriger Action. Falls Plan oder Release-Stufe das nicht erlauben, ist genau das der Befund.
+1. Create an **API**: identifier = `http://localhost:5199` (canonical URI used by the probe).
+   - Enable RBAC and "Add Permissions in the Access Token".
+   - Create permissions, e.g. `employee:list`, `article:list`.
+2. **Tenant settings → Advanced**: enable "Resource Parameter Compatibility Profile" and "Include Issuer in Authorization Responses".
+3. **Application** for the MCP client: type *Native*, allowed callback URL `http://localhost:8765/callback`, grant "Authorization Code".
+4. **Role** `hr` with the API permissions, a **test user** (e.g. alice) with that role.
+5. Optional, for custom token exchange:
+   - Downstream API, e.g. identifier `https://northwind-api.example.com` with scope `odata.read`.
+   - Gateway application (regular web app/M2M) with access to the downstream API.
+   - Custom Token Exchange profile with its own `subject_token_type` (e.g. `urn:mcp-gateway:access-token`) and the corresponding Action. If the plan or release stage does not allow this, that is exactly the finding.
 
-## Ausführen
+## Run
 
 ```powershell
-$env:AUTH0_DOMAIN = 'DEIN-TENANT.eu.auth0.com'
-$env:AUTH0_CLIENT_ID = '<Client-ID der Native App>'
+$env:AUTH0_DOMAIN = 'YOUR-TENANT.eu.auth0.com'
+$env:AUTH0_CLIENT_ID = '<client ID of the native app>'
 $env:AUTH0_AUDIENCE = 'http://localhost:5199'
-# optional, Custom Token Exchange:
-$env:AUTH0_GATEWAY_CLIENT_ID = '<Client-ID Gateway-App>'
-$env:AUTH0_GATEWAY_CLIENT_SECRET = '<Secret, nur lokal setzen>'
+# optional, custom token exchange:
+$env:AUTH0_GATEWAY_CLIENT_ID = '<client ID of the gateway app>'
+$env:AUTH0_GATEWAY_CLIENT_SECRET = '<secret, set locally only>'
 $env:AUTH0_CTE_SUBJECT_TOKEN_TYPE = 'urn:mcp-gateway:access-token'
 $env:AUTH0_DOWNSTREAM_AUDIENCE = 'https://northwind-api.example.com'
 $env:AUTH0_DOWNSTREAM_SCOPE = 'odata.read'
 .\tools\auth0-probe.ps1
 ```
 
-Es öffnen sich nacheinander zwei Anmeldungen: zuerst mit `resource=`, dann mit `audience=`. Die zweite läuft meist ohne erneute Eingabe durch die bestehende Sitzung.
+Two sign-ins open one after the other: first with `resource=`, then with `audience=`. The second one usually completes without new input thanks to the existing session.
 
-## Was geprüft wird
+## What is checked
 
-| Prüfung | Woran man es sieht |
+| Check | Where to see it |
 |---|---|
-| Resource-Profil aktiv | `login_resource.access_token_claims.aud` enthält die CanonicalUri (ohne Profil: kein JWT bzw. falsche Audience) |
-| Issuer im Callback | `login_resource.iss_in_callback` ist gesetzt |
-| Claim-Pfade | `sub` (`auth0|…`), `azp`, `scope`, `permissions`, ggf. `namespaced` Rollen-Claim |
-| Token Exchange angeboten | `metadata.token_exchange_advertised` |
-| Custom Token Exchange | `token_exchange[*].claims` bzw. `error` (Plan, Profil, Action) |
+| Resource profile active | `login_resource.access_token_claims.aud` contains the canonical URI (without the profile: no JWT or wrong audience) |
+| Issuer in callback | `login_resource.iss_in_callback` is set |
+| Claim paths | `sub` (`auth0|…`), `azp`, `scope`, `permissions`, possibly a `namespaced` role claim |
+| Token exchange advertised | `metadata.token_exchange_advertised` |
+| Custom token exchange | `token_exchange[*].claims` or `error` (plan, profile, Action) |
 | DCR / CIMD | `metadata.registration_endpoint`, `metadata.client_id_metadata_document_supported` |
 
-Schick mir danach den Inhalt von `tools/out/auth0-findings.json`, dann trage ich die Befunde in `docs/spike0-findings.md` ein. Die Datei enthält nur Claims, keine Tokens. Die `sub`-Werte sind IDs deiner Testnutzer.
+The result file contains only claims, no tokens. The `sub` values are the IDs of your test users.

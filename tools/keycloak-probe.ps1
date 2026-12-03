@@ -35,14 +35,14 @@ function Kc($method, $path, $body) {
 Kc Post '' @{ realm = 'mcp'; enabled = $true } | Out-Null
 foreach ($r in 'hr', 'viewer') { Kc Post '/mcp/roles' @{ name = $r } | Out-Null }
 
-# Gateway-Client: clientId = kanonische URI (Variante A) und klassische ID (Variante B)
+# Gateway client: clientId = canonical URI (variant A) and a classic ID (variant B)
 foreach ($id in $Gateway, 'mcp-gateway') {
     Kc Post '/mcp/clients' @{ clientId = $id; publicClient = $false; standardFlowEnabled = $false; directAccessGrantsEnabled = $false
         attributes = @{ 'standard.token.exchange.enabled' = 'true' } } | Out-Null
 }
 Kc Post '/mcp/clients' @{ clientId = 'northwind-api'; publicClient = $false; standardFlowEnabled = $false; bearerOnly = $false } | Out-Null
 
-# Scope mcp:tools: Audience = Gateway-Client (A) und Custom Audience (URI)
+# Scope mcp:tools: audience = gateway client (A); scope mcp:tools-b: custom audience (URI)
 Kc Post '/mcp/client-scopes' @{ name = 'mcp:tools'; protocol = 'openid-connect'; attributes = @{ 'include.in.token.scope' = 'true' }
     protocolMappers = @(
         @{ name = 'aud-gateway-client'; protocol = 'openid-connect'; protocolMapper = 'oidc-audience-mapper'
@@ -61,7 +61,7 @@ Kc Post '/mcp/client-scopes' @{ name = 'odata.read'; protocol = 'openid-connect'
 $scopes = Kc Get '/mcp/client-scopes'
 $sid = @{}; $scopes | ForEach-Object { $sid[$_.name] = $_.id }
 
-# MCP-Client (nur Spike: Password Grant statt Authorization Code mit PKCE)
+# MCP client (probe only: password grant instead of authorization code with PKCE)
 Kc Post '/mcp/clients' @{ clientId = 'mcp-client'; publicClient = $true; directAccessGrantsEnabled = $true; standardFlowEnabled = $true; redirectUris = @('http://localhost/*') } | Out-Null
 $clients = Kc Get '/mcp/clients'
 $cid = @{}; $clients | ForEach-Object { $cid[$_.clientId] = $_.id }

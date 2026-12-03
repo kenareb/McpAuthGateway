@@ -1,16 +1,16 @@
 ﻿<#
-Spike 0 / Auth0: prüft Metadaten, Resource Parameter Compatibility Profile, Claims und Custom Token Exchange.
-Läuft lokal; Anmeldung per Authorization Code + PKCE im Browser. Tokens und Secrets werden nie ausgegeben.
+Auth0 probe: checks metadata, the Resource Parameter Compatibility Profile, claims and custom token exchange.
+Runs locally; sign-in via authorization code + PKCE in the browser. Tokens and secrets are never printed.
 
-Pflicht-Umgebungsvariablen:
-  AUTH0_DOMAIN              z. B. mytenant.eu.auth0.com
-  AUTH0_CLIENT_ID           Native/SPA-App (PKCE), Callback http://localhost:8765/callback
-  AUTH0_AUDIENCE            API-Identifier = CanonicalUri des Gateways
-Optional (Custom Token Exchange):
-  AUTH0_GATEWAY_CLIENT_ID, AUTH0_GATEWAY_CLIENT_SECRET   M2M-/Regular-App des Gateways
-  AUTH0_CTE_SUBJECT_TOKEN_TYPE                           im CTE-Profil hinterlegter subject_token_type
-  AUTH0_DOWNSTREAM_AUDIENCE                              API-Identifier der Downstream-API
-  AUTH0_DOWNSTREAM_SCOPE                                 z. B. odata.read
+Required environment variables:
+  AUTH0_DOMAIN              e.g. mytenant.eu.auth0.com
+  AUTH0_CLIENT_ID           native/SPA app (PKCE), callback http://localhost:8765/callback
+  AUTH0_AUDIENCE            API identifier = CanonicalUri of the gateway
+Optional (custom token exchange):
+  AUTH0_GATEWAY_CLIENT_ID, AUTH0_GATEWAY_CLIENT_SECRET   M2M/regular app of the gateway
+  AUTH0_CTE_SUBJECT_TOKEN_TYPE                           subject_token_type configured in the CTE profile
+  AUTH0_DOWNSTREAM_AUDIENCE                              API identifier of the downstream API
+  AUTH0_DOWNSTREAM_SCOPE                                 e.g. odata.read
 #>
 param(
     [int]$Port = 8765,
@@ -20,7 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 foreach ($v in 'AUTH0_DOMAIN', 'AUTH0_CLIENT_ID', 'AUTH0_AUDIENCE') {
-    if (-not [Environment]::GetEnvironmentVariable($v)) { throw "Umgebungsvariable $v fehlt." }
+    if (-not [Environment]::GetEnvironmentVariable($v)) { throw "Environment variable $v is missing." }
 }
 $domain = $env:AUTH0_DOMAIN.TrimEnd('/') -replace '^https?://', ''
 $base = "https://$domain"
@@ -52,7 +52,7 @@ function Get-ErrorBody($e) {
     try { (New-Object IO.StreamReader($e.Exception.Response.GetResponseStream())).ReadToEnd() } catch { $e.Exception.Message }
 }
 
-# 1) Metadaten
+# 1) Metadata
 $oidc = Invoke-RestMethod "$base/.well-known/openid-configuration"
 $asMeta = $null
 try { $asMeta = Invoke-RestMethod "$base/.well-known/oauth-authorization-server" } catch { }
@@ -67,9 +67,9 @@ $findings.metadata = [ordered]@{
     registration_endpoint                     = $m.registration_endpoint
     client_id_metadata_document_supported     = $m.client_id_metadata_document_supported
 }
-Write-Output '--- Metadaten'; $findings.metadata | ConvertTo-Json -Depth 5
+Write-Output '--- Metadata'; $findings.metadata | ConvertTo-Json -Depth 5
 
-# 2) Authorization Code + PKCE, einmal mit resource, einmal mit audience
+# 2) Authorization code + PKCE, once with resource, once with audience
 function Invoke-Login([hashtable]$extra, [string]$label) {
     $verifier = New-Random 32
     $challenge = ConvertTo-B64Url ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
@@ -82,20 +82,20 @@ function Invoke-Login([hashtable]$extra, [string]$label) {
     $listener.Prefixes.Add("http://localhost:$Port/")
     $listener.Start()
     try {
-        Write-Host "--- [$label] Browser öffnet sich, bitte mit einem Testnutzer anmelden ..."
+        Write-Host "--- [$label] Opening browser, please sign in with a test user ..."
         Start-Process "$base/authorize?$qs"
         $task = $listener.GetContextAsync()
-        if (-not $task.Wait([TimeSpan]::FromMinutes(5))) { throw 'Timeout beim Warten auf den Callback.' }
+        if (-not $task.Wait([TimeSpan]::FromMinutes(5))) { throw 'Timed out waiting for the callback.' }
         $ctx = $task.Result
         $params = [Web.HttpUtility]::ParseQueryString($ctx.Request.Url.Query)
-        $html = [Text.Encoding]::UTF8.GetBytes('<html><body>Fertig, zurück zum Terminal.</body></html>')
+        $html = [Text.Encoding]::UTF8.GetBytes('<html><body>Done, return to the terminal.</body></html>')
         $ctx.Response.ContentType = 'text/html; charset=utf-8'
         $ctx.Response.OutputStream.Write($html, 0, $html.Length); $ctx.Response.Close()
     } finally { $listener.Stop() }
 
     $r = [ordered]@{ request = $extra.Keys -join ','; iss_in_callback = $params['iss'] }
     if ($params['error']) { $r.error = "$($params['error']): $($params['error_description'])"; return $r }
-    if ($params['state'] -ne $state) { throw 'state stimmt nicht.' }
+    if ($params['state'] -ne $state) { throw 'state does not match.' }
 
     $body = @{ grant_type = 'authorization_code'; client_id = $env:AUTH0_CLIENT_ID; code = $params['code']
                redirect_uri = $redirect; code_verifier = $verifier } + $extra
@@ -117,7 +117,7 @@ $findings.login_audience = Invoke-Login @{ audience = $env:AUTH0_AUDIENCE } 'aud
 $audienceToken = $script:lastAccessToken
 Write-Output ($findings.login_audience | ConvertTo-Json -Depth 6)
 
-# 3) Custom Token Exchange
+# 3) Custom token exchange
 $subjectToken = if ($resourceToken) { $resourceToken } else { $audienceToken }
 if ($env:AUTH0_GATEWAY_CLIENT_ID -and $env:AUTH0_GATEWAY_CLIENT_SECRET -and $subjectToken) {
     $types = @('urn:ietf:params:oauth:token-type:access_token')
@@ -136,10 +136,10 @@ if ($env:AUTH0_GATEWAY_CLIENT_ID -and $env:AUTH0_GATEWAY_CLIENT_SECRET -and $sub
     }
     Write-Output '--- Token Exchange'; $findings.token_exchange | ConvertTo-Json -Depth 6
 } else {
-    $findings.token_exchange = 'übersprungen (AUTH0_GATEWAY_CLIENT_ID/SECRET nicht gesetzt oder kein Token)'
+    $findings.token_exchange = 'skipped (AUTH0_GATEWAY_CLIENT_ID/SECRET not set or no token)'
     Write-Output "--- Token Exchange: $($findings.token_exchange)"
 }
 
 New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
 $findings | ConvertTo-Json -Depth 8 | Out-File -Encoding utf8 $OutFile
-Write-Output "Ergebnis (ohne Tokens): $OutFile"
+Write-Output "Result (without tokens): $OutFile"
