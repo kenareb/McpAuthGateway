@@ -3,3 +3,5 @@ obj/
 .vs/
 *.user
 tools/out/
+docker/.env
+*.env.local

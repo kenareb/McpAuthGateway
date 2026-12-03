@@ -1,0 +1,103 @@
+# Identity provider: Keycloak
+
+The gateway is an OAuth 2.1 resource server. Keycloak issues the access tokens; the gateway validates
+signature, issuer, audience and lifetime and maps the claims to a `Subject` with the `keycloak` profile
+(`McpAuthGateway.IdentityAdapters.Keycloak`).
+
+## Local setup (Docker Compose)
+
+```powershell
+Copy-Item docker/.env.example docker/.env   # then replace every "change-me"
+docker compose -f docker/docker-compose.yml up -d --wait
+```
+
+Keycloak listens on <http://localhost:8180> (admin console: user `admin`, password `KC_ADMIN_PASSWORD`).
+The realm `mcp` is imported from [`docker/keycloak/mcp-realm.json`](../docker/keycloak/mcp-realm.json)
+on first start. Passwords and client secrets are **not** in the file: the import resolves the
+placeholders `${MCPGW_DEMO_PASSWORD}` and `${MCPGW_GATEWAY_CLIENT_SECRET}` from `docker/.env`.
+
+To re-import after changing the realm file: `docker compose -f docker/docker-compose.yml down` and `up` again
+(Keycloak skips the import if the realm already exists).
+
+## What the realm contains
+
+| Item | Value | Purpose |
+|---|---|---|
+| Realm | `mcp`, issuer `http://localhost:8180/realms/mcp` | |
+| Client scope `mcp:tools` | audience mapper → client `http://localhost:8080/mcp` | binds tokens to the gateway (`aud` = `CanonicalUri`) |
+| Client `mcp-client` | public, authorization code + PKCE (S256), `mcp:tools` as default scope | the MCP client (e.g. MCP Inspector on port 6274, loopback redirects) |
+| Client `http://localhost:8080/mcp` | confidential, no login flows, standard token exchange enabled, only `basic` and `roles` as default scopes, `odata.read` optional | the gateway itself; used for token exchange (phase 5) |
+| Client `northwind-api` | confidential, no flows | audience of exchanged downstream tokens |
+| Client scope `odata.read` | audience mapper → `northwind-api` | requested during token exchange |
+| Realm roles | `hr`, `sales`, `viewer`, `hr_uk` | demo roles of the PDP policy |
+| Users | alice → `hr`, bob → `sales`, carol → `viewer`, dave → `hr_uk` | password `MCPGW_DEMO_PASSWORD` |
+
+`mcp-client` also allows the password grant (direct access grants) so that scripts and the optional
+end-to-end tests can fetch tokens without a browser. **This is for local development only**; disable it in
+any shared environment.
+
+### Why the gateway client ID is the canonical URI
+
+Keycloak's standard token exchange (V2) only accepts a subject token whose `aud` contains the client ID of
+the exchanging client (`Client is not within the token audience` otherwise). Since the audience of user
+tokens must be the gateway's canonical URI (RFC 8707/9728), the gateway client uses that URI as its client ID.
+See [spike0-findings.md](spike0-findings.md).
+
+### RFC 8707 `resource` parameter
+
+Keycloak 26.4 ignores the `resource` parameter; the audience is therefore enforced by the audience mapper of
+the `mcp:tools` scope. MCP clients that send `resource` still work, because the mapper sets the same value.
+
+## Gateway configuration
+
+`appsettings.Development.json` already points to the compose Keycloak:
+
+```json
+"Gateway": {
+  "CanonicalUri": "http://localhost:8080/mcp",
+  "Identity": {
+    "Providers": [
+      { "Name": "keycloak", "Type": "keycloak", "Issuer": "http://localhost:8180/realms/mcp", "RequireHttpsMetadata": false }
+    ]
+  }
+}
+```
+
+Options of a `keycloak` provider:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `Issuer` | – | exact `iss` value (no trailing slash for Keycloak) |
+| `Audience` | `CanonicalUri` | expected `aud` |
+| `MetadataAddress` | `{Issuer}/.well-known/openid-configuration` | override, e.g. a container-internal URL |
+| `RequireHttpsMetadata` | `true` | set to `false` only for local HTTP |
+| `ClientRolesFrom` | – | additionally map `resource_access.<client>.roles` |
+| `RoleClaim` | – | additionally map a flat roles claim |
+| `TenantClaim` | – | claim that becomes `Subject.TenantId` |
+
+## Claim mapping
+
+| `Subject` | Keycloak claim |
+|---|---|
+| `Issuer` | `iss` (must equal the configured issuer) |
+| `SubjectId` | `sub` (UUID) |
+| `ClientId` | `azp`, fallback `client_id` |
+| `Scopes` | `scope` (space separated) |
+| `Roles` | `realm_access.roles` (+ optional client roles / flat claim); Keycloak's built-in roles `default-roles-*`, `offline_access` and `uma_authorization` are dropped |
+| `TenantId` | optional `TenantClaim` |
+
+A token without `sub` or without `azp`/`client_id` is rejected with **403**; an invalid token with **401**.
+
+## Manual end-to-end checklist
+
+1. `docker compose -f docker/docker-compose.yml up -d --wait`
+2. Optional automated check with real tokens and JWKS:
+   ```powershell
+   $env:MCPGW_KEYCLOAK_URL = 'http://localhost:8180'
+   $env:MCPGW_DEMO_PASSWORD = '<value from docker/.env>'
+   dotnet test --project tests/McpAuthGateway.Host.IntegrationTests -- --filter-trait "Category=External"
+   ```
+3. Start the gateway (`dotnet run --project src/McpAuthGateway.Host`) and connect an MCP client
+   (e.g. MCP Inspector) to `http://localhost:8080/mcp`. The client discovers Keycloak via
+   `/.well-known/oauth-protected-resource/mcp`, logs in as alice with PKCE and calls `tools/list` and `tools/call`.
+4. Repeat as carol: only the tools permitted for `viewer` are listed.

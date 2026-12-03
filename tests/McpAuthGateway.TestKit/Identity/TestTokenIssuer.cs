@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -68,6 +70,23 @@ public sealed class TestTokenIssuer : IDisposable
             ["permissions"] = roleList,
             [rolesClaim] = roleList,
         }, lifetime);
+    }
+
+    /// <summary>
+    /// Validates a token against this issuer's key exactly like the gateway does (no inbound claim mapping)
+    /// and returns the principal, so profile tests see real claim shapes.
+    /// </summary>
+    public async Task<ClaimsPrincipal> ToPrincipalAsync(string token, string audience)
+    {
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
+        {
+            ValidIssuer = Issuer,
+            ValidAudience = audience,
+            IssuerSigningKey = Key,
+        }).ConfigureAwait(false);
+        return result.IsValid
+            ? new ClaimsPrincipal(result.ClaimsIdentity)
+            : throw new InvalidOperationException("Test token is invalid.", result.Exception);
     }
 
     public void Dispose() => _rsa.Dispose();

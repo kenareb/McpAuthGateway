@@ -11,6 +11,8 @@ using McpAuthGateway.Host.Authentication;
 using McpAuthGateway.Host.Configuration;
 using McpAuthGateway.Host.Mcp;
 using McpAuthGateway.Host.Observability;
+using McpAuthGateway.IdentityAdapters.Auth0;
+using McpAuthGateway.IdentityAdapters.Keycloak;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
@@ -46,6 +48,8 @@ public static class GatewayHost
 
         services.AddGatewayAuthentication(gateway);
         services.AddAuthorization();
+        services.AddSingleton(KeycloakIdentityProfile.Registration);
+        services.AddSingleton(Auth0IdentityProfile.Registration);
         services.AddSingleton<IdentityProfiles>();
         services.AddSingleton<ISubjectTokenAccessor, HttpSubjectTokenAccessor>();
 

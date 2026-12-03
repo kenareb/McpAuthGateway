@@ -26,3 +26,5 @@ dotnet_diagnostic.IDE0005.severity = warning
 
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+# Inline array literals keep test data readable.
+dotnet_diagnostic.CA1861.severity = none
