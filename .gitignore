@@ -6,3 +6,4 @@ tools/out/
 TestResults/
 docker/.env
 *.env.local
+.archify/
