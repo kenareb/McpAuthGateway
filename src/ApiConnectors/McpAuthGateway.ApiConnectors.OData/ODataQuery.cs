@@ -68,7 +68,10 @@ public sealed class ODataQuery
 
     public bool Count { get; private set; }
 
-    public string? SkipToken { get; private set; }
+    /// <summary>Paging state of the cursor, if the call continues a previous page.</summary>
+    public ODataPage? Page { get; private set; }
+
+    public string? SkipToken => Page?.SkipToken;
 
     public IReadOnlyList<string> SelectedProperties => _selected.Select(p => p.Name).ToList();
 
@@ -130,9 +133,9 @@ public sealed class ODataQuery
                     writer.WriteBoolean("count", true);
                 }
 
-                if (SkipToken is { } token)
+                if (Page is { } page)
                 {
-                    writer.WriteString("cursor", ODataCursor.Encode(token));
+                    writer.WriteString("cursor", ODataCursor.Encode(page.SkipToken, page.Top, page.Skip));
                 }
             }
 
@@ -210,8 +213,10 @@ public sealed class ODataQuery
             Filter = filter is null ? null : new FilterClause(filter, RangeVariable),
             SelectAndExpand = new SelectExpandClause(items, false),
             OrderBy = downstream ? WithTieBreakers(_orderBy) : _orderBy,
-            Top = Top,
-            Skip = Skip,
+            // A continued page sends $top and $skip as the server wrote them into its next link (see ODataPage);
+            // $top can only shrink, so a cursor never returns more rows than the caller asked for.
+            Top = downstream && Page is { Top: { } pageTop } ? Math.Min(pageTop, Top ?? pageTop) : Top,
+            Skip = downstream && Page is not null ? Page.Skip : Skip,
             QueryCount = Count ? true : null,
             SkipToken = SkipToken,
         };
@@ -322,7 +327,7 @@ public sealed class ODataQuery
             Top = ReadInteger(values, "top", 1, Slice.Limits.MaxTop) ?? Slice.Limits.DefaultTop;
             Skip = ReadInteger(values, "skip", 0, Slice.Limits.MaxSkip);
             Count = ReadBoolean(values, "count");
-            SkipToken = values.TryGetValue("cursor", out var cursor) ? DecodeCursor(cursor) : null;
+            Page = values.TryGetValue("cursor", out var cursor) ? DecodeCursor(cursor) : null;
         }
 
         if (filter is not null)
@@ -412,9 +417,9 @@ public sealed class ODataQuery
             _ => throw new ODataQueryException($"Argument '{name}' must be a boolean."),
         };
 
-    private static string DecodeCursor(JsonElement value) =>
-        value.ValueKind == JsonValueKind.String && ODataCursor.TryDecode(value.GetString()!, out var token)
-            ? token
+    private static ODataPage DecodeCursor(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && ODataCursor.TryDecodePage(value.GetString()!, out var page)
+            ? page!
             : throw new ODataQueryException("Invalid cursor. Pass the cursor exactly as returned by the previous page.");
 
     private object ParseKey(JsonElement id)

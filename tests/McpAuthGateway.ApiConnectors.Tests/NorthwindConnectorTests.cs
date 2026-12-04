@@ -156,6 +156,36 @@ public sealed class NorthwindConnectorTests : IAsyncDisposable
         Should.Throw<ArgumentException>(() => NorthwindConnector.Create(_server.CreateClient, new ODataConnectorAuth(DownstreamAuthMode.ClientCredentials), NullLogger.Instance));
     }
 
+    // Following the cursor with the same arguments must return exactly the rows of the original $skip/$top window,
+    // whichever paging style the service uses. Northwind's style used to return no rows (skip applied twice) and
+    // more rows than $top (the limit applied per page).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Paging_WithSkipAndTop_ReturnsExactlyTheRequestedWindow(bool remainderPaging)
+    {
+        _server.RemainderPaging = remainderPaging;
+        _server.PageSize = 2;
+        var expected = _server.Data.Products.Select(p => (int)p["ProductID"]!).Order().Skip(3).Take(7).ToList();
+
+        var ids = new List<int>();
+        string? cursor = null;
+        for (var pages = 0; pages < 10; pages++)
+        {
+            var arguments = JsonSerializer.Serialize(new { select = "ProductID", orderby = "ProductID", skip = 3, top = 7, cursor });
+            var page = await InvokeAsync("QueryProducts", arguments);
+            ids.AddRange(Items(page).Select(i => i.GetProperty("ProductID").GetInt32()));
+            if (!page.Content.TryGetProperty("cursor", out var next))
+            {
+                break;
+            }
+
+            cursor = next.GetString();
+        }
+
+        ids.ShouldBe(expected);
+    }
+
     public async ValueTask DisposeAsync() => await _server.DisposeAsync();
 
     private async ValueTask<ConnectorResult> InvokeAsync(string operation, string arguments, params RowConstraint[] constraints)

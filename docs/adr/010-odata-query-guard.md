@@ -17,7 +17,8 @@ Passing these strings on would allow injection, filter oracles, expensive querie
   for `top`, `skip`, filter nodes, orderby fields, expand depth and argument length.
 - Compute the access footprint from the syntax tree.
 - Rebuild the request from the validated tree with `ODataUri.BuildUri`; raw strings never reach the service.
-  Paging uses an opaque cursor that carries only the server's skip token.
+  Paging uses an opaque cursor that carries only the server's paging state (`$skiptoken` and the `$top`/`$skip` of
+  the next link, since services differ in how they count them); `$top` from a cursor can only lower the caller's.
 
 ## Consequences
 

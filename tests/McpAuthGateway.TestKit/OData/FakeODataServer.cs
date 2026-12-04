@@ -46,6 +46,14 @@ public sealed class FakeODataServer : IAsyncDisposable
     /// <summary>Server-driven page size (smaller than <c>$top</c> to exercise paging).</summary>
     public int PageSize { get; set; } = 5;
 
+    /// <summary>
+    /// Paging like the public Northwind service (WCF Data Services): the skip token marks a position in the whole
+    /// result, and the next link drops <c>$skip</c> and carries only the remaining <c>$top</c>. A client that repeats
+    /// its original <c>$skip</c> and <c>$top</c> with the token skips rows or gets too many. By default the token
+    /// counts from the start of the original query and the next link repeats <c>$skip</c> and <c>$top</c>.
+    /// </summary>
+    public bool RemainderPaging { get; set; }
+
     /// <summary>Misbehaving server: ignores <c>$select</c> and returns every stored field (incl. fields outside the model).</summary>
     public bool IgnoreSelect { get; set; }
 
@@ -114,6 +122,11 @@ public sealed class FakeODataServer : IAsyncDisposable
 
         result = Order(result, orderBy);
         var matching = result.ToList();
+        if (RemainderPaging)
+        {
+            return RemainderPage(entitySet, options, parser, matching, selectExpand);
+        }
+
         var window = matching.Skip((int)(parser.ParseSkip() ?? 0)).ToList();
         var top = parser.ParseTop();
         if (top is { } limit)
@@ -135,6 +148,37 @@ public sealed class FakeODataServer : IAsyncDisposable
         {
             var query = string.Join("&", options.Where(o => o.Key != "$skiptoken").Select(o => $"{o.Key}={Uri.EscapeDataString(o.Value)}"));
             body["@odata.nextLink"] = $"{NextLinkBaseOverride}{entitySet}?{query}&$skiptoken={offset + page.Count}";
+        }
+
+        return Results.Json(body, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never });
+    }
+
+    private IResult RemainderPage(string entitySet, Dictionary<string, string> options, ODataQueryOptionParser parser, List<FakeRow> matching, SelectExpandClause? selectExpand)
+    {
+        // Token = absolute position after the last row of the previous page; $skip still applies on top of it.
+        var position = int.TryParse(parser.ParseSkipToken(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var token) ? token : 0;
+        var start = position + (int)(parser.ParseSkip() ?? 0);
+        var limit = (int?)parser.ParseTop() ?? int.MaxValue;
+        var page = matching.Skip(start).Take(Math.Min(PageSize, limit)).ToList();
+
+        var body = new Dictionary<string, object?> { ["@odata.context"] = $"{BaseUrl}$metadata#{entitySet}" };
+        if (parser.ParseCount() == true)
+        {
+            body["@odata.count"] = matching.Count;
+        }
+
+        body["value"] = page.Select(r => Project(entitySet, r, selectExpand)).ToList();
+        if (page.Count < limit && start + page.Count < matching.Count)
+        {
+            var next = options.Where(o => o.Key is not ("$skiptoken" or "$skip" or "$top"))
+                .Select(o => $"{o.Key}={Uri.EscapeDataString(o.Value)}")
+                .ToList();
+            if (limit != int.MaxValue)
+            {
+                next.Add(FormattableString.Invariant($"$top={limit - page.Count}"));
+            }
+
+            body["@odata.nextLink"] = $"{NextLinkBaseOverride}{entitySet}?{string.Join("&", next)}&$skiptoken={start + page.Count}";
         }
 
         return Results.Json(body, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never });

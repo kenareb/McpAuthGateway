@@ -72,8 +72,9 @@ The service does not know who is asking; it receives a query that the gateway ha
 - **Response guard** (safety net): projects every row onto the requested fields, drops OData annotations and
   unexpected fields, spot-checks the row constraints on returned rows (violation ⇒ the call fails and the
   `mcpgw.enforcement.failures` counter increments), limits the response size and accepts `@odata.nextLink` only
-  inside the configured service root; the cursor carries only the `$skiptoken`, and the query including its
-  constraints is rebuilt for every page.
+  inside the configured service root; the cursor carries only the paging state of the next link (`$skiptoken`,
+  `$top`, `$skip`), and the query including its constraints is rebuilt for every page. The downstream `$orderby`
+  gets the missing key fields appended, so paging stays complete when the sort field is not unique.
 - **Token exchange** (optional, `Credential=TokenExchange`): additive second enforcement in the service itself, see
   [token-exchange.md](token-exchange.md).
 

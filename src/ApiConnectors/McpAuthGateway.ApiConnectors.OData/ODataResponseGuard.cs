@@ -81,8 +81,19 @@ public static class ODataResponseGuard
             throw new ODataEnforcementException("The downstream next link points outside the configured service.");
         }
 
-        var token = HttpUtility.ParseQueryString(absolute.Query)["$skiptoken"];
-        return token is null ? null : ODataCursor.Encode(token);
+        var options = HttpUtility.ParseQueryString(absolute.Query);
+        var token = options["$skiptoken"];
+        if (token is null)
+        {
+            return null;
+        }
+
+        if (!ODataCursor.TryParseNumber(options["$top"], out var top) || !ODataCursor.TryParseNumber(options["$skip"], out var skip))
+        {
+            throw new ODataEnforcementException("The downstream next link has an invalid $top or $skip.");
+        }
+
+        return ODataCursor.Encode(token, top, skip);
     }
 
     private static void WriteRow(Utf8JsonWriter writer, ODataQuery query, IReadOnlyList<RowConstraint> constraints, JsonElement row)

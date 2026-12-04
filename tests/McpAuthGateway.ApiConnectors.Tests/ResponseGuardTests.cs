@@ -153,9 +153,42 @@ public sealed class ResponseGuardTests
     [InlineData("djE6PHNjcmlwdD4")]
     public void Cursor_RejectsEmptyMalformedForeignAndUnsafeValues(string cursor)
     {
-        // "djI6MjA" is "v2:20" (unknown version), "djE6PHNjcmlwdD4" is "v1:<script>".
+        // "djI6MjA" is "v2:20" (fields missing), "djE6PHNjcmlwdD4" is "v1:<script>" (old version, unsafe token).
         ODataCursor.TryDecode(cursor, out _).ShouldBeFalse();
         ODataCursor.TryDecode(new string('A', 401), out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("Products?$top=30&$skiptoken=70", "70", 30L, null)]
+    [InlineData("Products?$top=50&$skip=3&$skiptoken=4", "4", 50L, 3L)]
+    [InlineData("Products?$skiptoken=70", "70", null, null)]
+    public void NextLink_TopAndSkip_TravelInTheCursor(string nextLink, string token, long? top, long? skip)
+    {
+        var cursor = ODataResponseGuard.CursorFromNextLink(nextLink, Root)!;
+
+        ODataCursor.TryDecodePage(cursor, out var page).ShouldBeTrue();
+        page.ShouldBe(new ODataPage(token, top, skip));
+    }
+
+    [Theory]
+    [InlineData("Products?$top=-1&$skiptoken=70")]
+    [InlineData("Products?$skip=1e3&$skiptoken=70")]
+    [InlineData("Products?$top=9999999999&$skiptoken=70")]
+    public void NextLink_InvalidTopOrSkip_FailsClosed(string nextLink)
+    {
+        Should.Throw<ODataEnforcementException>(() => ODataResponseGuard.CursorFromNextLink(nextLink, Root));
+    }
+
+    [Theory]
+    [InlineData("v2:x:1:70")]
+    [InlineData("v2:1:-2:70")]
+    [InlineData("v2:1:2")]
+    [InlineData("v2:1:2:70:5")]
+    public void Cursor_RejectsMalformedPagingState(string text)
+    {
+        var cursor = System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(text));
+
+        ODataCursor.TryDecodePage(cursor, out _).ShouldBeFalse();
     }
 
     [Fact]
