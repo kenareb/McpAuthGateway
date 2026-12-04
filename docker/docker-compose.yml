@@ -92,10 +92,15 @@ services:
       # http://keycloak:8080 while the tokens keep the browser-facing issuer http://localhost:8180/realms/mcp.
       ASPNETCORE_ENVIRONMENT: Development
       Gateway__Identity__Providers__0__MetadataAddress: http://keycloak:8080/realms/mcp/.well-known/openid-configuration
+      # The canonical URI must be the URL the client connects to: MCP clients reject protected resource metadata
+      # whose "resource" differs (RFC 9728). Keycloak ignores RFC 8707 "resource" and always puts the gateway's
+      # client id (http://localhost:8080/mcp in the realm import) into "aud", so the audience is pinned separately.
+      Gateway__CanonicalUri: http://localhost:${MCPGW_GATEWAY_PORT:-8080}/mcp
+      Gateway__Identity__Providers__0__Audience: http://localhost:8080/mcp
       Gateway__DownstreamAuth__TokenEndpoint: http://keycloak:8080/realms/mcp/protocol/openid-connect/token
       Gateway__DownstreamAuth__ClientSecret: ${MCPGW_GATEWAY_CLIENT_SECRET:?set MCPGW_GATEWAY_CLIENT_SECRET in docker/.env}
     ports:
-      # Change the host port with MCPGW_GATEWAY_PORT if 8080 is taken (the canonical URI stays http://localhost:8080/mcp).
+      # Change the host port with MCPGW_GATEWAY_PORT if 8080 is taken; the canonical URI follows it.
       - "127.0.0.1:${MCPGW_GATEWAY_PORT:-8080}:8080"
     read_only: true
     tmpfs:
