@@ -40,6 +40,7 @@ public sealed class ODataQuery
     private List<IEdmStructuralProperty> _selected = [];
     private SingleValueNode? _filter;
     private OrderByClause? _orderBy;
+    private List<IEdmStructuralProperty> _tieBreakers = [];
     private int _filterNodes;
 
     private ODataQuery(ODataSlice slice, ODataToolBinding binding)
@@ -92,7 +93,7 @@ public sealed class ODataQuery
     /// <summary>Canonical arguments rebuilt from the syntax tree; parsing them again yields the same query.</summary>
     public JsonElement ToNormalizedArguments()
     {
-        var built = Build(includeKeyFilter: false, constraints: []);
+        var built = Build(downstream: false, constraints: []);
         var parts = HttpUtility.ParseQueryString(built.Query);
 
         using var stream = new MemoryStream();
@@ -157,7 +158,7 @@ public sealed class ODataQuery
             }
         }
 
-        var built = Build(includeKeyFilter: true, constraints);
+        var built = Build(downstream: true, constraints);
         return built.AbsoluteUri[BuildRoot.AbsoluteUri.Length..];
     }
 
@@ -169,10 +170,10 @@ public sealed class ODataQuery
         }
     }
 
-    private Uri Build(bool includeKeyFilter, IReadOnlyList<RowConstraint> constraints)
+    private Uri Build(bool downstream, IReadOnlyList<RowConstraint> constraints)
     {
         var filter = _filter;
-        if (includeKeyFilter && Key is not null)
+        if (downstream && Key is not null)
         {
             filter = And(KeyFilter(), filter);
         }
@@ -208,13 +209,43 @@ public sealed class ODataQuery
             Path = new ODataPath(new EntitySetSegment(Set)),
             Filter = filter is null ? null : new FilterClause(filter, RangeVariable),
             SelectAndExpand = new SelectExpandClause(items, false),
-            OrderBy = _orderBy,
+            OrderBy = downstream ? WithTieBreakers(_orderBy) : _orderBy,
             Top = Top,
             Skip = Skip,
             QueryCount = Count ? true : null,
             SkipToken = SkipToken,
         };
         return uri.BuildUri(ODataUrlKeyDelimiter.Parentheses);
+    }
+
+    /// <summary>
+    /// Appends the key fields missing from a user <c>$orderby</c>, so the order is total and server-driven paging
+    /// cannot skip or repeat rows. Some services (the public Northwind service among them) build <c>$skiptoken</c>
+    /// from the <c>$orderby</c> values only and lose every row that shares the last value of a page.
+    /// </summary>
+    private OrderByClause? WithTieBreakers(OrderByClause? orderBy)
+    {
+        if (orderBy is null || _tieBreakers.Count == 0)
+        {
+            return orderBy;
+        }
+
+        var clauses = new List<(SingleValueNode Expression, OrderByDirection Direction)>();
+        for (var clause = orderBy; clause is not null; clause = clause.ThenBy)
+        {
+            clauses.Add((clause.Expression, clause.Direction));
+        }
+
+        var source = new ResourceRangeVariableReferenceNode(RangeVariable.Name, RangeVariable);
+        clauses.AddRange(_tieBreakers.Select(k => ((SingleValueNode)new SingleValuePropertyAccessNode(source, k), OrderByDirection.Ascending)));
+
+        OrderByClause? result = null;
+        for (var i = clauses.Count - 1; i >= 0; i--)
+        {
+            result = new OrderByClause(result, clauses[i].Expression, clauses[i].Direction, RangeVariable);
+        }
+
+        return result;
     }
 
     private static SingleValueNode? And(SingleValueNode? left, SingleValueNode? right) =>
@@ -305,6 +336,32 @@ public sealed class ODataQuery
         {
             ValidateOrderBy(orderBy);
             _orderBy = orderBy;
+            if (Binding.Kind == ODataOperationKind.Query)
+            {
+                AddTieBreakers(orderBy);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Key fields the downstream query sorts by in addition to the user's <c>$orderby</c> (see
+    /// <see cref="WithTieBreakers"/>). They are part of the footprint, so the PDP decides on what is actually sent.
+    /// Only keys the slice exposes are added.
+    /// </summary>
+    private void AddTieBreakers(OrderByClause orderBy)
+    {
+        var sorted = new HashSet<string>(StringComparer.Ordinal);
+        for (var clause = orderBy; clause is not null; clause = clause.ThenBy)
+        {
+            sorted.Add(((SingleValuePropertyAccessNode)clause.Expression).Property.Name);
+        }
+
+        _tieBreakers = Set.EntityType.Key()
+            .Where(k => !sorted.Contains(k.Name) && Policy.Properties.ContainsKey(k.Name))
+            .ToList();
+        foreach (var key in _tieBreakers)
+        {
+            Record(Set.Name, key.Name, AttributeUsage.Sorted);
         }
     }
 

@@ -148,6 +148,49 @@ public sealed class QueryRewriteTests
         Should.Throw<ODataEnforcementException>(() => query.BuildRelativeUri([Constraint("Products", "ProductID", ComparisonOperator.Eq, 1, 2)]));
     }
 
+    // The public Northwind service builds $skiptoken from the $orderby values only ('Germany'), so every row sharing
+    // the last value of a page was lost. The key makes the order total and the skip token unique ('Germany','MORGK').
+    [Theory]
+    [InlineData("QueryCustomers", "Country", "Country,CustomerID")]
+    [InlineData("QueryCustomers", "Country desc,City", "Country desc,City,CustomerID")]
+    [InlineData("QueryOrderDetails", "UnitPrice desc", "UnitPrice desc,OrderID,ProductID")]
+    [InlineData("QueryOrderDetails", "ProductID", "ProductID,OrderID")]
+    [InlineData("QueryCustomers", "CustomerID desc", "CustomerID desc")]
+    public void OrderBy_GetsKeyTieBreakerDownstream(string operation, string orderBy, string expected)
+    {
+        var uri = Parse(operation, $$"""{"orderby":"{{orderBy}}"}""").BuildRelativeUri([]);
+
+        Options(uri)["$orderby"].ShouldBe(expected);
+    }
+
+    [Fact]
+    public void WithoutOrderBy_NoTieBreakerIsAdded()
+    {
+        var uri = Parse("QueryCustomers", "{}").BuildRelativeUri([]);
+
+        Options(uri).ShouldNotContainKey("$orderby");
+    }
+
+    [Fact]
+    public void TieBreaker_IsInTheFootprintButNotInTheNormalizedArguments()
+    {
+        var query = Parse("QueryCustomers", """{"orderby":"Country"}""");
+
+        query.Footprint.Attributes.ShouldContain(a => a.EntityType == "Customers" && a.Property == "CustomerID" && a.Usage == AttributeUsage.Sorted);
+        query.ToNormalizedArguments().GetProperty("orderby").GetString().ShouldBe("Country");
+    }
+
+    [Fact]
+    public void TieBreaker_IsKeptWithACursor()
+    {
+        var cursor = ODataCursor.Encode("'Germany','MORGK'");
+
+        var uri = Parse("QueryCustomers", $$"""{"orderby":"Country","cursor":"{{cursor}}"}""").BuildRelativeUri([]);
+
+        Options(uri)["$orderby"].ShouldBe("Country,CustomerID");
+        Options(uri)["$skiptoken"].ShouldBe("'Germany','MORGK'");
+    }
+
     private static SingleValueNode ParseFilter(string entitySet, string filter)
     {
         var set = NorthwindModel.Slice.EntitySet(entitySet);
