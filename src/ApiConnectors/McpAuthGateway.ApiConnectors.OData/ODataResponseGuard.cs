@@ -12,7 +12,7 @@ namespace McpAuthGateway.ApiConnectors.OData;
 
 /// <summary>
 /// Safety net behind the query rewriting: projects the downstream response onto the requested fields, drops OData
-/// annotations, spot-checks row constraints, turns <c>@odata.nextLink</c> into a cursor (same service only) and
+/// annotations, checks every row against the row constraints, turns <c>@odata.nextLink</c> into a cursor (same service only) and
 /// shapes the compact result <c>{ items, count?, cursor? }</c>.
 /// </summary>
 public static class ODataResponseGuard
@@ -157,18 +157,23 @@ public static class ODataResponseGuard
         }
     }
 
+    /// <summary>
+    /// A row passes only if every constraint evaluates to <c>true</c>. The query always requests the constraint fields
+    /// (see <see cref="ODataQuery.BuildRelativeUri"/>), so a missing field means the service did not answer the query
+    /// that was sent, and the row cannot be judged: fail closed.
+    /// </summary>
     private static void CheckRow(JsonElement row, string entitySet, IReadOnlyList<RowConstraint> constraints)
     {
         foreach (var constraint in constraints.Where(c => c.EntityType == entitySet))
         {
-            if (Evaluate(constraint.Predicate, row) == false)
+            if (Evaluate(constraint.Predicate, row) != true)
             {
                 throw new ODataEnforcementException($"The downstream service returned a {entitySet} row outside the permitted row constraint.");
             }
         }
     }
 
-    /// <summary>Three-valued: null when a referenced property is not part of the row (not selected).</summary>
+    /// <summary>Three-valued: null when a referenced property is missing from the row.</summary>
     private static bool? Evaluate(RowPredicate predicate, JsonElement row) => predicate switch
     {
         ComparisonPredicate comparison => Compare(comparison, row),

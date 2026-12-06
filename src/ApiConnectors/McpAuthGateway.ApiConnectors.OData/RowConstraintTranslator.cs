@@ -30,6 +30,33 @@ public static class RowConstraintTranslator
         };
     }
 
+    /// <summary>Names of all properties a predicate refers to, in order of appearance, without duplicates.</summary>
+    public static IReadOnlyList<string> Properties(RowPredicate predicate)
+    {
+        var names = new List<string>();
+        Collect(predicate);
+        return names;
+
+        void Collect(RowPredicate node)
+        {
+            switch (node)
+            {
+                case ComparisonPredicate comparison when !names.Contains(comparison.Property):
+                    names.Add(comparison.Property);
+                    break;
+                case AndPredicate and:
+                    and.Operands.ToList().ForEach(Collect);
+                    break;
+                case OrPredicate or:
+                    or.Operands.ToList().ForEach(Collect);
+                    break;
+                case NotPredicate not:
+                    Collect(not.Operand);
+                    break;
+            }
+        }
+    }
+
     /// <summary><c>property op value</c> with a typed constant.</summary>
     public static SingleValueNode Compare(ResourceRangeVariable rangeVariable, IEdmStructuralProperty property, BinaryOperatorKind kind, object? value)
     {

@@ -187,10 +187,12 @@ public sealed class ODataQuery
         }
 
         var items = new List<SelectItem>();
-        items.AddRange(_selected.Select(p => new PathSelectItem(new ODataSelectPath(new PropertySegment(p)))));
+        var selected = downstream ? WithConstraintFields(_selected, Set, constraints) : _selected;
+        items.AddRange(selected.Select(p => new PathSelectItem(new ODataSelectPath(new PropertySegment(p)))));
         foreach (var (navigation, target, properties) in _expansions)
         {
-            var nested = new SelectExpandClause(properties.Select(p => (SelectItem)new PathSelectItem(new ODataSelectPath(new PropertySegment(p)))).ToList(), false);
+            var nestedSelected = downstream ? WithConstraintFields(properties, target, constraints) : properties;
+            var nested = new SelectExpandClause(nestedSelected.Select(p => (SelectItem)new PathSelectItem(new ODataSelectPath(new PropertySegment(p)))).ToList(), false);
             var targetVariable = new ResourceRangeVariable("$it", new EdmEntityTypeReference(target.EntityType, false), target);
             SingleValueNode? nestedFilter = null;
             foreach (var constraint in constraints.Where(c => c.EntityType == target.Name))
@@ -221,6 +223,27 @@ public sealed class ODataQuery
             SkipToken = SkipToken,
         };
         return uri.BuildUri(ODataUrlKeyDelimiter.Parentheses);
+    }
+
+    /// <summary>
+    /// Appends the fields the row constraints of <paramref name="set"/> refer to, so the response guard can check every
+    /// returned row. They are not part of the footprint: the caller never sees them, the response guard projects them
+    /// away again.
+    /// </summary>
+    private static List<IEdmStructuralProperty> WithConstraintFields(IEnumerable<IEdmStructuralProperty> selected, IEdmEntitySet set, IReadOnlyList<RowConstraint> constraints)
+    {
+        var result = selected.ToList();
+        foreach (var name in constraints.Where(c => c.EntityType == set.Name).SelectMany(c => RowConstraintTranslator.Properties(c.Predicate)))
+        {
+            var property = set.EntityType.FindProperty(name) as IEdmStructuralProperty
+                ?? throw new ODataEnforcementException($"Row constraint uses unknown property '{set.Name}.{name}'.");
+            if (!result.Contains(property))
+            {
+                result.Add(property);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

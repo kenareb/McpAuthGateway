@@ -70,8 +70,9 @@ The service does not know who is asking; it receives a query that the gateway ha
   are reported exactly like an unknown tool. Constraints of expanded entity sets become a nested `$filter`.
   A constraint on an unknown entity set or property, or with a value of the wrong type, fails closed.
 - **Response guard** (safety net): projects every row onto the requested fields, drops OData annotations and
-  unexpected fields, spot-checks the row constraints on returned rows (violation ⇒ the call fails and the
-  `mcpgw.enforcement.failures` counter increments), limits the response size and accepts `@odata.nextLink` only
+  unexpected fields, checks every returned row against the row constraints (violation or missing constraint field ⇒
+  the call fails and the `mcpgw.enforcement.failures` counter increments; the query always requests the constraint
+  fields and the guard projects them away), limits the response size and accepts `@odata.nextLink` only
   inside the configured service root; the cursor carries only the paging state of the next link (`$skiptoken`,
   `$top`, `$skip`; bounded by `MaxTop`/`MaxSkip` like the arguments), and the query including its constraints is
   rebuilt for every page. The downstream `$orderby` gets the missing key fields appended, so paging stays complete

@@ -19,7 +19,8 @@ is returned ends up in the model's context. The demo service has no authenticati
    `Not`). The translation to OData lives in the connector. A constraint that cannot be applied fails the call.
 3. **A response guard is the safety net.** It projects the response onto the permitted attributes, drops
    annotations, checks row constraints on the returned rows, and turns `nextLink` into a cursor after checking the
-   host. It does not replace rewriting.
+   host. It does not replace rewriting. The downstream `$select` always includes the fields the constraints refer to
+   (they are projected away again), so every row can be judged; a row the guard cannot judge fails the call.
 4. **Token exchange (RFC 8693) is prepared** as an optional, additive mode per connector (`Credential=TokenExchange`).
    It never replaces rewriting. Keycloak works; Auth0 is documented and simulated.
 5. **Rejected:** filtering after fetching everything as the main mechanism, and passing the user identity in a header.

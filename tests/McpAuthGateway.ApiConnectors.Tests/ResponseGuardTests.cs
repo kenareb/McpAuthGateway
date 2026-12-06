@@ -79,13 +79,35 @@ public sealed class ResponseGuardTests
         Should.Throw<ODataEnforcementException>(() => ODataResponseGuard.Apply(Parse("QueryProducts", "{}"), [NotDiscontinued], response, Root));
     }
 
-    [Fact]
-    public void RowWithoutConstraintField_IsNotJudged()
+    // The query always requests the constraint fields, so a row without them cannot be judged and fails closed.
+    [Theory]
+    [InlineData("""{"value":[{"ProductName":"Chai"}]}""")]
+    [InlineData("""{"value":[{"ProductName":"Chai","Discontinued":null}]}""")]
+    public void RowWithoutConstraintField_FailsClosed(string json)
     {
-        var response = JsonElement.Parse("""{"value":[{"ProductName":"Chai"}]}""");
+        var response = JsonElement.Parse(json);
+
+        Should.Throw<ODataEnforcementException>(() =>
+            ODataResponseGuard.Apply(Parse("QueryProducts", """{"select":"ProductName"}"""), [NotDiscontinued], response, Root));
+    }
+
+    [Fact]
+    public void ConstraintField_IsCheckedButNotReturned()
+    {
+        var response = JsonElement.Parse("""{"value":[{"ProductName":"Chai","Discontinued":false}]}""");
 
         ODataResponseGuard.Apply(Parse("QueryProducts", """{"select":"ProductName"}"""), [NotDiscontinued], response, Root)
-            .Content.GetProperty("items").GetArrayLength().ShouldBe(1);
+            .Content.GetRawText().ShouldBe("""{"items":[{"ProductName":"Chai"}]}""");
+    }
+
+    [Fact]
+    public void NotOfMissingField_FailsClosed()
+    {
+        var notDiscontinued = new RowConstraint("Products", new NotPredicate(new ComparisonPredicate("Discontinued", ComparisonOperator.Eq, [true])));
+        var response = JsonElement.Parse("""{"value":[{"ProductName":"Chai"}]}""");
+
+        Should.Throw<ODataEnforcementException>(() =>
+            ODataResponseGuard.Apply(Parse("QueryProducts", """{"select":"ProductName"}"""), [notDiscontinued], response, Root));
     }
 
     [Fact]
@@ -98,6 +120,8 @@ public sealed class ResponseGuardTests
             .ShouldBe("""{"items":[{"ProductName":"Chai","Order_Details":[{"Quantity":12}]}]}""");
         Should.Throw<ODataEnforcementException>(() =>
             ODataResponseGuard.Apply(query, [Constraint("Order_Details", "Quantity", ComparisonOperator.In, 1, 2)], response, Root));
+        Should.Throw<ODataEnforcementException>(() =>
+            ODataResponseGuard.Apply(query, [Constraint("Order_Details", "Discount", ComparisonOperator.Eq, 0)], response, Root));
     }
 
     [Fact]
@@ -202,10 +226,11 @@ public sealed class ResponseGuardTests
     [InlineData("""{"Discontinued":true,"UnitPrice":5}""", false)]
     [InlineData("""{"Discontinued":false,"UnitPrice":50}""", false)]
     [InlineData("""{"UnitPrice":50}""", false)]
-    [InlineData("""{"UnitPrice":5}""", true)]
+    [InlineData("""{"UnitPrice":5}""", false)]
     public void CompositePredicates_AreEvaluatedThreeValued(string row, bool accepted)
     {
-        // not Discontinued and not (UnitPrice in (50, 60)); a missing Discontinued is unknown, not a violation.
+        // not Discontinued and not (UnitPrice in (50, 60)). A missing Discontinued leaves the result unknown, and an
+        // unknown result fails closed: the query always requests the constraint fields.
         var predicate = new AndPredicate([
             new ComparisonPredicate("Discontinued", ComparisonOperator.Ne, [true]),
             new NotPredicate(new ComparisonPredicate("UnitPrice", ComparisonOperator.In, [50m, 60m])),
@@ -219,7 +244,8 @@ public sealed class ResponseGuardTests
     [InlineData("""{"ProductName":"Chai","QuantityPerUnit":null}""", true)]
     [InlineData("""{"ProductName":"Tofu","QuantityPerUnit":"x"}""", false)]
     [InlineData("""{"ProductName":"Ikura","QuantityPerUnit":"x"}""", true)]
-    [InlineData("""{"QuantityPerUnit":"x"}""", true)]
+    [InlineData("""{"QuantityPerUnit":"x"}""", false)]
+    [InlineData("""{"ProductName":"Ikura"}""", true)]
     [InlineData("""{"ProductName":1,"QuantityPerUnit":true}""", false)]
     public void OrPredicates_StringsAndNulls_AreCompared(string row, bool accepted)
     {

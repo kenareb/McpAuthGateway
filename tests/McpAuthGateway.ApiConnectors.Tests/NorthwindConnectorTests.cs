@@ -81,6 +81,25 @@ public sealed class NorthwindConnectorTests : IAsyncDisposable
         await Should.ThrowAsync<ODataEnforcementException>(() => InvokeAsync("QueryProducts", """{"select":"ProductName,Discontinued"}""", NotDiscontinued).AsTask());
     }
 
+    // Without the constraint field in select, the response guard used to wave every row through.
+    [Fact]
+    public async Task ServerIgnoringConstraint_FailsClosed_EvenIfTheConstraintFieldIsNotSelected()
+    {
+        _server.IgnoreFilter = true;
+
+        await Should.ThrowAsync<ODataEnforcementException>(() => InvokeAsync("QueryEmployees", """{"select":"FirstName"}""", OnlyUk).AsTask());
+    }
+
+    [Fact]
+    public async Task ConstraintField_IsFetchedForTheCheckButNotReturned()
+    {
+        var result = await InvokeAsync("QueryEmployees", """{"select":"FirstName"}""", OnlyUk);
+
+        _server.Requests.Single().Options["$select"].ShouldBe("FirstName,Country");
+        Items(result).Count.ShouldBe(4);
+        Items(result).ShouldAllBe(i => i.EnumerateObject().Select(p => p.Name).SequenceEqual(new[] { "FirstName" }));
+    }
+
     [Fact]
     public async Task ForeignNextLink_FailsClosed()
     {

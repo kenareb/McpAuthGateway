@@ -79,6 +79,20 @@ public sealed class QueryRewriteTests
     }
 
     [Fact]
+    public void ConstraintFields_AreRequestedDownstreamButNotInTheFootprint()
+    {
+        var detailRule = Constraint("Order_Details", "Discount", ComparisonOperator.Eq, 0);
+        var query = Parse("QueryProducts", """{"select":"ProductName","expand":"Order_Details($select=Quantity)"}""");
+
+        var options = Options(query.BuildRelativeUri([NotDiscontinued, detailRule]));
+
+        options["$select"].ShouldBe("ProductName,Discontinued");
+        options["$expand"].ShouldBe("Order_Details($filter=Discount eq 0;$select=Quantity,Discount)");
+        query.Footprint.Attributes.ShouldNotContain(a => a.Property == "Discontinued" || a.Property == "Discount");
+        query.ToNormalizedArguments().GetProperty("select").GetString().ShouldBe("ProductName");
+    }
+
+    [Fact]
     public void ConstraintOfUninvolvedEntitySet_IsIgnored()
     {
         var uri = Parse("QueryProducts", "{}").BuildRelativeUri([OnlyUk]);

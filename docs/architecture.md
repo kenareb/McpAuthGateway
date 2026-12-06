@@ -196,7 +196,7 @@ Notes:
 - Both PDP calls can be served from the decision cache; the fine check is the security-relevant one.
 - Phase A runs between the LLM application, the gateway and the IdP; the model sees neither token nor login.
 - Field and row restrictions are part of the query **before** it is sent. The response guard does not filter rows
-  away; it drops unexpected fields and fails closed when a row violates a constraint.
+  away; it drops unexpected fields and fails closed when a row violates a constraint or lacks a constraint field.
 
 ## Runtime behavior
 
