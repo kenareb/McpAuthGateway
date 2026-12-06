@@ -11,6 +11,12 @@ public enum AttributeUsage
     Filtered,
     Sorted,
     Expanded,
+
+    /// <summary>
+    /// Not named by the caller: a key field the connector reads to page through a list (sort tie-breaker, the
+    /// service's skip token in the cursor). Listing therefore needs read access to the key.
+    /// </summary>
+    Paged,
 }
 
 /// <param name="RequiredAction">Action classified by the connector, e.g. <c>article:read_price</c>.</param>

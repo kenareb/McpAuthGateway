@@ -78,6 +78,42 @@ public sealed class McpProtocolTests : GatewayTestBase
         Text(result).ShouldContain("Products.UnitPrice");
     }
 
+    // A key read only for paging was not named by the caller, so the message must not tell them to remove it.
+    [Theory]
+    [InlineData(false, "Listing requires read access to the key field(s) Products.ProductID, which are used for sorting and paging.")]
+    [InlineData(true, "Access denied to: Products.ProductID. Remove these fields from select, filter, orderby and expand.")]
+    public async Task CallTool_DeniedPagingKey_GetsItsOwnHint(bool alsoSelected, string expected)
+    {
+        Factory.Settings["Gateway:ExposeDeniedAttributes"] = "true";
+        List<AttributeRef> denied = [new("Products", "ProductID", AttributeUsage.Paged, "article:read")];
+        if (alsoSelected)
+        {
+            denied.Add(new("Products", "ProductID", AttributeUsage.Selected, "article:read"));
+        }
+
+        Factory.Pdp.Decide = request => request.Attributes.Count == 0 ? Permit.Unconstrained : new Deny("attribute_denied", denied);
+        await using var client = await Factory.CreateMcpClientAsync(ReaderToken());
+
+        var result = await client.CallToolAsync("products_read", Args, cancellationToken: TestContext.Current.CancellationToken);
+
+        Text(result).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task CallTool_DeniedNamedFieldAndPagingKey_GetsBothHints()
+    {
+        Factory.Settings["Gateway:ExposeDeniedAttributes"] = "true";
+        Factory.Pdp.Decide = request => request.Attributes.Count == 0
+            ? Permit.Unconstrained
+            : new Deny("attribute_denied", [new("Products", "UnitPrice", AttributeUsage.Selected, "price:read"), new("Products", "ProductID", AttributeUsage.Paged, "article:read")]);
+        await using var client = await Factory.CreateMcpClientAsync(ReaderToken());
+
+        var result = await client.CallToolAsync("products_read", Args, cancellationToken: TestContext.Current.CancellationToken);
+
+        Text(result).ShouldBe("Access denied to: Products.UnitPrice. Remove these fields from select, filter, orderby and expand. "
+            + "Listing requires read access to the key field(s) Products.ProductID, which are used for sorting and paging.");
+    }
+
     [Fact]
     public async Task CallTool_FineDenyWithoutExposure_IsGeneric()
     {

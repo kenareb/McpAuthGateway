@@ -63,7 +63,10 @@ For a request (subject roles, action, attributes):
 1. **Action**: at least one role of the subject must grant the action, otherwise `Deny(action_denied)`. Unknown roles
    are ignored.
 2. **Attributes**: every attribute's required action must be granted by any role of the subject, otherwise
-   `Deny(attribute_denied)` listing the denied attributes.
+   `Deny(attribute_denied)` listing the denied attributes. This includes the key fields every list reads for sorting
+   and paging (usage `Paged`): **a role that grants a list action must also grant the action of the key fields**
+   (Northwind: `employee:list` needs `employee:read` for `EmployeeID`, `customer:list` needs `customer:read`,
+   `article:list` needs `article:read`; `price:list` covers the `Order_Details` keys itself). The demo roles do.
 3. **Row constraints** come only from the roles that grant the action. Per entity type:
    - a single granting role with a predicate → that predicate;
    - several granting roles with predicates → `or` of them (union of the allowed rows);

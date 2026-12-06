@@ -13,6 +13,9 @@ the gateway can either drop the field silently or reject the call.
 
 - The analyzer reports every touched field as an `AttributeRef` with its usage and required action. Filtered and
   sorted fields count as access, so that filter oracles (`UnitPrice gt 50`) cannot reveal hidden values.
+- Fields the connector reads without the caller naming them count as access too. For OData lists these are the key
+  fields (usage `Paged`, see [ADR-010](010-odata-query-guard.md)): sort tie-breaker and skip token, whose values reach
+  the caller in the cursor. A denied paging key gets its own hint instead of "remove these fields".
 - If any attribute is denied, the whole call is denied. There are no silent partial results.
 - `Gateway:ExposeDeniedAttributes` controls whether the denied field names reach the model: default `false`,
   demo configuration `true`, so the model can correct the query itself.

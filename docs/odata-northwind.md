@@ -37,7 +37,9 @@ Results have the shape `{ "items": [...], "count": n, "cursor": "..." }` (`count
    fields, expand depth and argument length.
 3. **Footprint**: every property from `select`, `filter`, `orderby` and `expand` becomes an `AttributeRef`
    with its usage and required action. Filtered and sorted fields count as access, otherwise restricted fields
-   could be guessed through filter oracles (`UnitPrice gt 50`).
+   could be guessed through filter oracles (`UnitPrice gt 50`). Every list also reads the key fields (usage `Paged`):
+   they order the result and break ties of a user `orderby`, and the service writes their values into the skip token
+   that reaches the caller in the cursor. Listing an entity set therefore needs read access to its key.
 4. **Rebuild** the query from the validated syntax tree (`ODataUri.BuildUri`); the raw strings of the model never
    reach the service. The normalized arguments are what the connector receives.
 

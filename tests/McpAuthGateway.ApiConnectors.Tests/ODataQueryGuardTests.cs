@@ -28,7 +28,25 @@ public sealed class ODataQueryGuardTests
     {
         var query = Parse("QueryProducts", """{"select":"ProductName,UnitPrice"}""");
 
-        Attributes(query).ShouldBe("Products.ProductName:Selected:article:read Products.UnitPrice:Selected:price:read");
+        Attributes(query).ShouldBe("Products.ProductID:Paged:article:read Products.ProductName:Selected:article:read Products.UnitPrice:Selected:price:read");
+    }
+
+    // Lists read the key for sorting and paging (skip tokens carry key values), with or without orderby.
+    [Theory]
+    [InlineData("QueryCustomers", """{"select":"City"}""", "Customers.CustomerID:Paged:customer:read")]
+    [InlineData("QueryCustomers", """{"select":"City","orderby":"City"}""", "Customers.CustomerID:Paged:customer:read")]
+    [InlineData("QueryOrderDetails", """{"select":"Quantity"}""", "Order_Details.OrderID:Paged:price:list Order_Details.ProductID:Paged:price:list")]
+    public void ListQueries_ReadTheKeyForPaging(string operation, string arguments, string paged)
+    {
+        var attributes = Parse(operation, arguments).Footprint.Attributes.Where(a => a.Usage == AttributeUsage.Paged);
+
+        string.Join(" ", attributes.Select(a => $"{a.EntityType}.{a.Property}:{a.Usage}:{a.RequiredAction}").Order(System.StringComparer.Ordinal)).ShouldBe(paged);
+    }
+
+    [Fact]
+    public void KeyAccess_HasNoPagingKey()
+    {
+        Parse("GetCustomer", """{"id":"ALFKI","select":"City"}""").Footprint.Attributes.ShouldNotContain(a => a.Usage == AttributeUsage.Paged);
     }
 
     [Fact]

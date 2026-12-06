@@ -190,7 +190,7 @@ public sealed class QueryRewriteTests
     {
         var query = Parse("QueryCustomers", """{"orderby":"Country"}""");
 
-        query.Footprint.Attributes.ShouldContain(a => a.EntityType == "Customers" && a.Property == "CustomerID" && a.Usage == AttributeUsage.Sorted);
+        query.Footprint.Attributes.ShouldContain(a => a.EntityType == "Customers" && a.Property == "CustomerID" && a.Usage == AttributeUsage.Paged);
         query.ToNormalizedArguments().GetProperty("orderby").GetString().ShouldBe("Country");
     }
 

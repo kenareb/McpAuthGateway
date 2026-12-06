@@ -378,12 +378,17 @@ public sealed class ODataQuery
                 AddTieBreakers(orderBy);
             }
         }
+
+        if (Binding.Kind == ODataOperationKind.Query)
+        {
+            RecordPagingKeys();
+        }
     }
 
     /// <summary>
     /// Key fields the downstream query sorts by in addition to the user's <c>$orderby</c> (see
-    /// <see cref="WithTieBreakers"/>). They are part of the footprint, so the PDP decides on what is actually sent.
-    /// Only keys the slice exposes are added.
+    /// <see cref="WithTieBreakers"/>). Only keys the slice exposes are added; they are in the footprint through
+    /// <see cref="RecordPagingKeys"/>.
     /// </summary>
     private void AddTieBreakers(OrderByClause orderBy)
     {
@@ -396,9 +401,19 @@ public sealed class ODataQuery
         _tieBreakers = Set.EntityType.Key()
             .Where(k => !sorted.Contains(k.Name) && Policy.Properties.ContainsKey(k.Name))
             .ToList();
-        foreach (var key in _tieBreakers)
+    }
+
+    /// <summary>
+    /// Every list reads the key fields, whether or not the caller sorts: they are the tie-breaker of a user
+    /// <c>$orderby</c>, the service's default order, and services such as Northwind write their values into
+    /// <c>$skiptoken</c>, which reaches the caller in the cursor. So they are in the footprint as
+    /// <see cref="AttributeUsage.Paged"/>, and listing needs read access to the key.
+    /// </summary>
+    private void RecordPagingKeys()
+    {
+        foreach (var key in Set.EntityType.Key().Where(k => Policy.Properties.ContainsKey(k.Name)))
         {
-            Record(Set.Name, key.Name, AttributeUsage.Sorted);
+            Record(Set.Name, key.Name, AttributeUsage.Paged);
         }
     }
 

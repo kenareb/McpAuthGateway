@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using McpAuthGateway.Core.Authorization;
 using McpAuthGateway.Core.Pipeline;
 using McpAuthGateway.Core.Tools;
 using McpAuthGateway.Host.Configuration;
@@ -27,13 +29,35 @@ public sealed class McpResultMapper(IOptions<GatewayOptions> options)
     {
         ToolSucceeded succeeded => new CallToolResult { Content = [new TextContentBlock { Text = succeeded.Content.GetRawText() }] },
         ToolNotFound => Error(UnavailableMessage),
-        ToolDenied denied when options.Value.ExposeDeniedAttributes && denied.DeniedAttributes.Count > 0 =>
-            Error("Access denied to: " + string.Join(", ", denied.DeniedAttributes.Select(a => $"{a.EntityType}.{a.Property}").Distinct()) +
-                  ". Remove these fields from select, filter, orderby and expand."),
+        ToolDenied denied when options.Value.ExposeDeniedAttributes && denied.DeniedAttributes.Count > 0 => Error(DeniedMessage(denied.DeniedAttributes)),
         ToolDenied => Error(UnavailableMessage),
         ToolValidationFailed invalid => Error("Invalid arguments: " + invalid.Message),
         ToolUpstreamFailed upstream => Error($"{upstream.Message} Correlation ID: {Activity.Current?.TraceId.ToHexString() ?? "n/a"}"),
     };
+
+    /// <summary>
+    /// Fields the caller named can be removed from the query; key fields read only for paging
+    /// (<see cref="AttributeUsage.Paged"/>) cannot, so they get their own hint.
+    /// </summary>
+    private static string DeniedMessage(IReadOnlyList<AttributeRef> denied)
+    {
+        static string Name(AttributeRef a) => $"{a.EntityType}.{a.Property}";
+
+        var named = denied.Where(a => a.Usage != AttributeUsage.Paged).Select(Name).Distinct().ToList();
+        var paging = denied.Where(a => a.Usage == AttributeUsage.Paged).Select(Name).Distinct().Except(named).ToList();
+        var parts = new List<string>();
+        if (named.Count > 0)
+        {
+            parts.Add($"Access denied to: {string.Join(", ", named)}. Remove these fields from select, filter, orderby and expand.");
+        }
+
+        if (paging.Count > 0)
+        {
+            parts.Add($"Listing requires read access to the key field(s) {string.Join(", ", paging)}, which are used for sorting and paging.");
+        }
+
+        return string.Join(" ", parts);
+    }
 
     private static CallToolResult Error(string message) => new()
     {
