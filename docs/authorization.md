@@ -80,7 +80,7 @@ For a request (subject roles, action, attributes):
 |---|---|---|
 | `hr` | employees incl. internal and sensitive fields; articles | – |
 | `hr_uk` | like `hr` | `Employees`: `Country eq 'UK'` |
-| `sales` | customers incl. contact data; articles incl. stock and prices; order details | – |
+| `sales` | customers incl. contact data; articles incl. stock and prices; order line prices (`prices_query` and `$expand=Order_Details`, both through `price:list`/`price:read`; there is no separate `order:*` action) | – |
 | `viewer` | articles (basic fields) | `Products`: `Discontinued eq false` |
 
 Demo users in Keycloak: alice → `hr`, bob → `sales`, carol → `viewer`, dave → `hr_uk`.

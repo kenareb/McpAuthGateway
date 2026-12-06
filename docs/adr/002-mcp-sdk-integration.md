@@ -11,8 +11,11 @@ also authenticate requests, publish protected resource metadata (RFC 9728) and s
 
 ## Decision
 
-- Register `WithListToolsHandler` and `WithCallToolHandler`; both delegate to the pipeline. The handlers take the
-  `ClaimsPrincipal` from `RequestContext.User` and services from the request scope.
+- Register `WithListToolsHandler` and `WithCallToolHandler`; both delegate to the pipeline. The handlers take
+  services from the request scope and the already mapped `Subject` from the HTTP context
+  (`IHttpContextAccessor` → `Features.Get<RequestIdentity>()`), not the `ClaimsPrincipal` from `RequestContext.User`:
+  `SubjectResolutionMiddleware` maps the principal once per request through the issuer's profile (403 on failure,
+  before the MCP SDK runs) and keeps the raw token next to it for token exchange.
 - Authentication uses `AddAuthentication().AddJwtBearer(...)` per identity provider behind a policy scheme, plus the
   SDK's `AddMcp` handler with `ResourceMetadata`, so that a request without a token gets `401` with
   `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"`.
