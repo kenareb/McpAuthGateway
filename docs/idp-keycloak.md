@@ -87,6 +87,9 @@ Options of a `keycloak` provider:
 | `TenantId` | optional `TenantClaim` |
 
 A token without `sub` or without `azp`/`client_id` is rejected with **403**; an invalid token with **401**.
+Only access tokens are accepted: Keycloak marks the token type in the `typ` claim (`Bearer`, `ID`, `Refresh`), and
+anything but `Bearer` gets **401**. This matters because the gateway client's ID equals the audience (canonical URI),
+so an ID token issued to that client would pass the audience check.
 
 ## Manual end-to-end checklist
 

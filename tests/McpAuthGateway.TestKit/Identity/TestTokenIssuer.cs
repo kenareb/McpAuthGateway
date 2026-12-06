@@ -29,7 +29,8 @@ public sealed class TestTokenIssuer : IDisposable
         IDictionary<string, object> claims,
         TimeSpan? lifetime = null,
         string? issuerOverride = null,
-        SecurityKey? signingKeyOverride = null)
+        SecurityKey? signingKeyOverride = null,
+        string? headerType = null)
     {
         var now = DateTime.UtcNow;
         var expires = now + (lifetime ?? TimeSpan.FromMinutes(5));
@@ -43,14 +44,19 @@ public sealed class TestTokenIssuer : IDisposable
             Expires = expires,
             Claims = claims,
             SigningCredentials = new SigningCredentials(signingKeyOverride ?? Key, SecurityAlgorithms.RsaSha256),
+            TokenType = headerType,
         };
         return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(descriptor);
     }
 
-    /// <summary>Keycloak shape: UUID-like <c>sub</c>, roles under <c>realm_access.roles</c>.</summary>
-    public string CreateKeycloakToken(string audience, string subject, string clientId, IEnumerable<string> roles, string scope = "openid profile email mcp:tools", TimeSpan? lifetime = null) =>
+    /// <summary>
+    /// Keycloak shape: UUID-like <c>sub</c>, roles under <c>realm_access.roles</c>, token type in the <c>typ</c> claim
+    /// (<c>Bearer</c> for access tokens, <c>ID</c> for ID tokens).
+    /// </summary>
+    public string CreateKeycloakToken(string audience, string subject, string clientId, IEnumerable<string> roles, string scope = "openid profile email mcp:tools", TimeSpan? lifetime = null, string tokenType = "Bearer") =>
         CreateToken(audience, new Dictionary<string, object>
         {
+            ["typ"] = tokenType,
             ["sub"] = subject,
             ["azp"] = clientId,
             ["scope"] = scope,

@@ -56,6 +56,9 @@ public abstract class ClaimsProfileBase : IIdentityProviderProfile
             ReadRoles(principal).Where(r => r.Length > 0).ToHashSet(StringComparer.Ordinal));
     }
 
+    /// <inheritdoc/>
+    public virtual bool IsAccessToken(ClaimsPrincipal principal) => true;
+
     /// <summary>Role names in the IdP-specific token shape.</summary>
     protected abstract IEnumerable<string> ReadRoles(ClaimsPrincipal principal);
 

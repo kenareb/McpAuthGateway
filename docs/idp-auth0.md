@@ -52,6 +52,13 @@ trusted at the same time; the gateway picks the validation scheme by the token's
 | `Audience` | `CanonicalUri` | expected `aud` (the API identifier) |
 | `RoleClaim` | – | namespaced roles claim set by the Action |
 | `TenantClaim` | – | claim that becomes `Subject.TenantId` (e.g. `org_id` with Auth0 Organizations) |
+| `ValidTypes` | – | accepted JWT header `typ` values; set `at+jwt` when the API uses the RFC 9068 token profile |
+
+Auth0 marks the token type only with the **RFC 9068 access token profile** (API settings → *Token Profile*), which
+writes `typ: at+jwt` into the header; the default profile writes `JWT` into access and ID tokens alike. With the
+RFC 9068 profile, set `ValidTypes` to `at+jwt` so ID tokens are rejected with 401
+(`dotnet user-secrets set "Gateway:Identity:Providers:1:ValidTypes:0" "at+jwt"`). With the default profile, ID tokens
+are kept out by the audience (their `aud` is the client ID, not the API identifier) and by the mandatory `azp`.
 
 ## Claim mapping
 

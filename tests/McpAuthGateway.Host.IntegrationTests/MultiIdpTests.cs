@@ -64,6 +64,32 @@ public sealed class MultiIdpTests : GatewayTestBase
         Connector.Calls.ShouldBeEmpty();
     }
 
+    // A Keycloak ID token whose audience is the gateway (client ID = canonical URI, as for token exchange) passes the
+    // audience check; only the typ claim tells it apart from an access token.
+    [Theory]
+    [InlineData("ID")]
+    [InlineData("Refresh")]
+    [InlineData("")]
+    public async Task KeycloakTokenThatIsNoAccessToken_Returns401(string tokenType)
+    {
+        var token = Factory.IssuerA.CreateKeycloakToken(GatewayFactory.Audience, "alice", "mcp-client", ["hr"], tokenType: tokenType);
+
+        using var response = await PostAsync(token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        Connector.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Auth0Token_WithoutTypClaim_IsStillAccepted()
+    {
+        var token = Factory.IssuerB.CreateAuth0Token(GatewayFactory.Audience, "alice", "mcp-client", ["hr"], Auth0RolesClaim);
+
+        using var response = await PostAsync(token);
+
+        response.StatusCode.ShouldNotBe(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task MixUp_KeycloakIssuerSignedWithAuth0Key_Returns401()
     {
@@ -77,16 +103,20 @@ public sealed class MultiIdpTests : GatewayTestBase
             },
             issuerOverride: Factory.IssuerA.Issuer);
 
+        using var response = await PostAsync(forged);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string token)
+    {
         using var http = Factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, new System.Uri("/mcp", System.UriKind.Relative))
         {
             Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", forged);
-
-        using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await http.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private async Task<CallToolResult> CallAsync(string token)

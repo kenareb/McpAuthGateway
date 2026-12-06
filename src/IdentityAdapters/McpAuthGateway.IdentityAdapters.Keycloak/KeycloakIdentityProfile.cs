@@ -19,6 +19,14 @@ public sealed class KeycloakIdentityProfile(IdentityProviderOptions options, str
     public static IdentityProfileRegistration Registration { get; } =
         new(ProfileType, (options, audience) => new KeycloakIdentityProfile(options, audience));
 
+    /// <summary>
+    /// Keycloak writes the token type into the <c>typ</c> claim: <c>Bearer</c> for access tokens, <c>ID</c> for ID
+    /// tokens. An ID token issued to a client whose ID equals the gateway's audience (the gateway client used for
+    /// token exchange) would otherwise pass the audience check.
+    /// </summary>
+    public override bool IsAccessToken(ClaimsPrincipal principal) =>
+        string.Equals(Optional(principal, "typ"), "Bearer", StringComparison.Ordinal);
+
     protected override IEnumerable<string> ReadRoles(ClaimsPrincipal principal)
     {
         var roles = ValuesAt(principal, "realm_access", "roles");

@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Threading.Tasks;
 using McpAuthGateway.Host.Configuration;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -56,7 +57,9 @@ internal static class GatewayAuthentication
                     ValidateIssuerSigningKey = true,
                     ClockSkew = TimeSpan.FromSeconds(30),
                     NameClaimType = "sub",
+                    ValidTypes = provider.ValidTypes.Count > 0 ? provider.ValidTypes : null,
                 };
+                o.Events = new JwtBearerEvents { OnTokenValidated = RejectNonAccessTokens };
             });
         }
 
@@ -70,6 +73,19 @@ internal static class GatewayAuthentication
             AuthorizationServers = gateway.Identity.Providers.Select(p => p.Issuer).ToList(),
             ScopesSupported = ["mcp:tools"],
         });
+    }
+
+    /// <summary>Signature, issuer, audience and lifetime are valid; the profile of the issuer still has to accept the token type.</summary>
+    private static Task RejectNonAccessTokens(TokenValidatedContext context)
+    {
+        var principal = context.Principal;
+        var profile = context.HttpContext.RequestServices.GetRequiredService<IdentityProfiles>().ForIssuer(principal?.FindFirst("iss")?.Value);
+        if (principal is null || profile is null || !profile.IsAccessToken(principal))
+        {
+            context.Fail("The token is not an access token.");
+        }
+
+        return Task.CompletedTask;
     }
 
     private static string SelectScheme(HttpContext context, GatewayOptions gateway)

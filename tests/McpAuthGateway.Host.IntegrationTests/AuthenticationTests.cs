@@ -86,6 +86,22 @@ public sealed class AuthenticationTests : GatewayTestBase
         Connector.Calls.ShouldBeEmpty();
     }
 
+    // RFC 9068: with ValidTypes configured, only tokens whose header typ matches are accepted (e.g. no ID tokens).
+    [Theory]
+    [InlineData("at+jwt", HttpStatusCode.OK)]
+    [InlineData("JWT", HttpStatusCode.Unauthorized)]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    public async Task ConfiguredValidTypes_AreEnforced(string? headerType, HttpStatusCode expected)
+    {
+        Factory.Settings["Gateway:Identity:Providers:0:ValidTypes:0"] = "at+jwt";
+        var claims = new Dictionary<string, object> { ["sub"] = "alice", ["azp"] = "mcp-client", ["roles"] = new[] { "reader" } };
+        var token = Factory.IssuerA.CreateToken(GatewayFactory.Audience, claims, headerType: headerType);
+
+        using var response = await PostMcpAsync(token);
+
+        response.StatusCode.ShouldBe(expected);
+    }
+
     [Fact]
     public async Task ValidToken_IsAccepted()
     {

@@ -23,6 +23,19 @@ public sealed class KeycloakIdentityProfileTests : IdentityProviderProfileContra
 
     protected override string ExpectedSubjectId(string subject) => subject;
 
+    [Theory]
+    [InlineData("Bearer", true)]
+    [InlineData("ID", false)]
+    [InlineData("Refresh", false)]
+    [InlineData("bearer", false)]
+    [InlineData("", false)]
+    public async Task OnlyBearerTokens_AreAccessTokens(string tokenType, bool expected)
+    {
+        var token = TokenIssuer.CreateKeycloakToken(Audience, "alice", Client, ["hr"], tokenType: tokenType);
+
+        Profile.IsAccessToken(await PrincipalAsync(token)).ShouldBe(expected);
+    }
+
     [Fact]
     public async Task BuiltInRoles_AreDropped()
     {

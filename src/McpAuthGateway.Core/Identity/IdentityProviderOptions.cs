@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace McpAuthGateway.Core.Identity;
 
@@ -21,6 +22,13 @@ public sealed class IdentityProviderOptions
     public string? MetadataAddress { get; set; }
 
     public bool RequireHttpsMetadata { get; set; } = true;
+
+    /// <summary>
+    /// Accepted values of the JWT header <c>typ</c>, e.g. <c>at+jwt</c> for RFC 9068 access tokens. Empty: the
+    /// header type is not checked (Keycloak and Auth0's default profile write <c>JWT</c> into access and ID tokens
+    /// alike).
+    /// </summary>
+    public List<string> ValidTypes { get; set; } = [];
 
     /// <summary>Optional claim holding the tenant.</summary>
     public string? TenantClaim { get; set; }
