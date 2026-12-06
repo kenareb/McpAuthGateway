@@ -15,6 +15,8 @@ Passing these strings on would allow injection, filter oracles, expensive querie
 - Validate against allowlists: only slice entity sets and classified properties; no `$apply`, `$search`, `$compute`,
   lambda operators, navigation paths in filters, parameter aliases or `select=*`; a small set of functions; limits
   for `top`, `skip`, filter nodes, orderby fields, expand depth and argument length.
+- Filter operators are an allowlist too: comparisons (`eq`, `ne`, `gt`, `ge`, `lt`, `le`), `and`, `or`, `not` and
+  `in` with a list of constants. Arithmetic (`add`, `sub`, `mul`, `div`, `mod`), negation and `has` are rejected.
 - Compute the access footprint from the syntax tree.
 - Rebuild the request from the validated tree with `ODataUri.BuildUri`; raw strings never reach the service.
   Paging uses an opaque cursor that carries only the server's paging state (`$skiptoken` and the `$top`/`$skip` of

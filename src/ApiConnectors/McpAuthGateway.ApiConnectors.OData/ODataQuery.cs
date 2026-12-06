@@ -31,6 +31,15 @@ public sealed class ODataQuery
         "contains", "startswith", "endswith", "tolower", "toupper", "length", "trim", "year", "month", "day",
     };
 
+    /// <summary>Comparisons and logical operators. Arithmetic (<c>add</c>, <c>sub</c>, <c>mul</c>, <c>div</c>, <c>divby</c>, <c>mod</c>) and <c>has</c> are not allowed.</summary>
+    private static readonly HashSet<BinaryOperatorKind> AllowedBinaryOperators =
+    [
+        BinaryOperatorKind.Equal, BinaryOperatorKind.NotEqual,
+        BinaryOperatorKind.GreaterThan, BinaryOperatorKind.GreaterThanOrEqual,
+        BinaryOperatorKind.LessThan, BinaryOperatorKind.LessThanOrEqual,
+        BinaryOperatorKind.And, BinaryOperatorKind.Or,
+    ];
+
     private static readonly string[] QueryArguments = ["filter", "select", "expand", "orderby", "top", "skip", "count", "cursor"];
     private static readonly string[] GetArguments = ["id", "select", "expand"];
 
@@ -489,13 +498,17 @@ public sealed class ODataQuery
 
         switch (node)
         {
-            case BinaryOperatorNode binary when binary.OperatorKind != BinaryOperatorKind.Has:
+            case BinaryOperatorNode binary when AllowedBinaryOperators.Contains(binary.OperatorKind):
                 ValidateFilter(binary.Left);
                 ValidateFilter(binary.Right);
                 break;
-            case UnaryOperatorNode unary:
-                ValidateFilter(unary.Operand);
+            case BinaryOperatorNode binary:
+                throw Unsupported($"operator {binary.OperatorKind}");
+            case UnaryOperatorNode { OperatorKind: UnaryOperatorKind.Not } not:
+                ValidateFilter(not.Operand);
                 break;
+            case UnaryOperatorNode unary:
+                throw Unsupported($"operator {unary.OperatorKind}");
             case ConvertNode convert:
                 ValidateFilter(convert.Source);
                 break;
@@ -507,7 +520,7 @@ public sealed class ODataQuery
             case SingleValueFunctionCallNode function when AllowedFunctions.Contains(function.Name):
                 foreach (var parameter in function.Parameters)
                 {
-                    ValidateFilter(parameter as SingleValueNode ?? throw Unsupported(parameter.Kind));
+                    ValidateFilter(parameter as SingleValueNode ?? throw Unsupported(parameter.Kind.ToString()));
                 }
 
                 break;
@@ -516,12 +529,12 @@ public sealed class ODataQuery
                 _filterNodes += constants.Items.Count;
                 break;
             default:
-                throw Unsupported(node.Kind);
+                throw Unsupported(node.Kind.ToString());
         }
     }
 
-    private static ODataQueryException Unsupported(QueryNodeKind kind) =>
-        new($"Unsupported filter expression ({kind}). Use comparisons, and/or/not, in, and the functions {string.Join(", ", AllowedFunctions)} on fields of the entity.");
+    private static ODataQueryException Unsupported(string what) =>
+        new($"Unsupported filter expression ({what}). Use comparisons (eq, ne, gt, ge, lt, le), and/or/not, in, and the functions {string.Join(", ", AllowedFunctions)} on fields of the entity.");
 
     private string RootProperty(SingleValuePropertyAccessNode access, string option)
     {

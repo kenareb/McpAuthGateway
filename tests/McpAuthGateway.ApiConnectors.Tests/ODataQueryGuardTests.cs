@@ -81,6 +81,14 @@ public sealed class ODataQueryGuardTests
     [InlineData("QueryProducts", """{"filter":"1 eq 1) or (1 eq 1"}""", "Invalid OData query")]
     [InlineData("QueryProducts", """{"filter":"Order_Details/any(d: d/Quantity gt 5)"}""", "Unsupported filter")]
     [InlineData("QueryProducts", """{"filter":"substring(ProductName,1) eq 'hai'"}""", "Unsupported filter")]
+    [InlineData("QueryProducts", """{"filter":"UnitPrice add 1 gt 50"}""", "operator Add")]
+    [InlineData("QueryProducts", """{"filter":"UnitPrice sub 1 gt 50"}""", "operator Subtract")]
+    [InlineData("QueryProducts", """{"filter":"UnitPrice mul 2 gt 100"}""", "operator Multiply")]
+    [InlineData("QueryProducts", """{"filter":"UnitPrice div 2 gt 25"}""", "operator Divide")]
+    [InlineData("QueryProducts", """{"filter":"UnitPrice divby 2 gt 25"}""", "Invalid OData query")]
+    [InlineData("QueryProducts", """{"filter":"ProductID mod 2 eq 0"}""", "operator Modulo")]
+    [InlineData("QueryProducts", """{"filter":"-UnitPrice lt -50"}""", "operator Negate")]
+    [InlineData("QueryProducts", """{"filter":"Discontinued eq false and length(ProductName) add 1 gt 5"}""", "operator Add")]
     [InlineData("QueryProducts", """{"filter":"UnitPrice gt @p"}""", "")]
     [InlineData("QueryOrderDetails", """{"filter":"Product/UnitPrice gt 5"}""", "cannot be used in filter")]
     [InlineData("QueryProducts", """{"orderby":"Order_Details/$count desc"}""", "")]
@@ -108,6 +116,21 @@ public sealed class ODataQueryGuardTests
         var ex = Should.Throw<ODataQueryException>(() => Parse(operation, arguments));
 
         ex.Message.ShouldContain(messagePart);
+    }
+
+    // The operator allowlist of ADR-010: comparisons, and/or/not, in.
+    [Theory]
+    [InlineData("ProductID eq 1")]
+    [InlineData("ProductID ne 1")]
+    [InlineData("UnitPrice gt 5")]
+    [InlineData("UnitPrice ge 5")]
+    [InlineData("UnitPrice lt 5")]
+    [InlineData("UnitPrice le 5")]
+    [InlineData("UnitPrice gt -5")]
+    [InlineData("ProductID in (1,2) and not (Discontinued eq true or UnitPrice lt 1.5)")]
+    public void AllowedOperators_AreAccepted(string filter)
+    {
+        Should.NotThrow(() => Parse("QueryProducts", JsonSerializer.Serialize(new { filter })));
     }
 
     [Fact]

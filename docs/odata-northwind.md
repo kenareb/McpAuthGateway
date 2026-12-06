@@ -31,7 +31,8 @@ Results have the shape `{ "items": [...], "count": n, "cursor": "..." }` (`count
    case-sensitive. Parser errors become a validation error for the model.
 2. **Validate** against the allowlist: only slice entity sets and classified properties; no `$apply`, `$search`,
    `$compute`, `$batch`, `$ref`, arbitrary paths, lambda operators, navigation paths in filters or parameter aliases;
-   functions limited to `contains`, `startswith`, `endswith`, `tolower`, `toupper`, `length`, `trim`, `year`, `month`,
+   filter operators limited to `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `and`, `or`, `not` and `in` (no arithmetic,
+   negation or `has`); functions limited to `contains`, `startswith`, `endswith`, `tolower`, `toupper`, `length`, `trim`, `year`, `month`,
    `day`; `select=*` is rejected; inside `expand` only `$select`; limits for `top`, `skip`, filter nodes, orderby
    fields, expand depth and argument length.
 3. **Footprint**: every property from `select`, `filter`, `orderby` and `expand` becomes an `AttributeRef`
