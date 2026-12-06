@@ -19,6 +19,8 @@ Passing these strings on would allow injection, filter oracles, expensive querie
 - Rebuild the request from the validated tree with `ODataUri.BuildUri`; raw strings never reach the service.
   Paging uses an opaque cursor that carries only the server's paging state (`$skiptoken` and the `$top`/`$skip` of
   the next link, since services differ in how they count them); `$top` from a cursor can only lower the caller's.
+  The cursor is not signed and therefore treated as caller input: its `$top`/`$skip` are bounded by
+  `MaxTop`/`MaxSkip` like the `top`/`skip` arguments.
 
 ## Consequences
 

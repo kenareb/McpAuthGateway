@@ -159,6 +159,31 @@ public sealed class ODataQueryGuardTests
         query.ToNormalizedArguments().GetProperty("cursor").GetString().ShouldBe(cursor);
     }
 
+    // The cursor is caller input (not signed): its $skip/$top must not get past the limits of the skip/top arguments.
+    [Theory]
+    [InlineData(null, 10_001L)]
+    [InlineData(null, 999_999_999L)]
+    [InlineData(51L, null)]
+    public void Cursor_BeyondTheLimits_IsRejected(long? top, long? skip)
+    {
+        var cursor = ODataCursor.Encode("'ERNSH'", top, skip);
+
+        var ex = Should.Throw<ODataQueryException>(() => Parse("QueryCustomers", JsonSerializer.Serialize(new { cursor })));
+
+        ex.Message.ShouldStartWith("Invalid cursor");
+    }
+
+    [Fact]
+    public void Cursor_AtTheLimits_IsAccepted()
+    {
+        var cursor = ODataCursor.Encode("'ERNSH'", top: 50, skip: 10_000);
+
+        var options = Options(Parse("QueryCustomers", JsonSerializer.Serialize(new { cursor })).BuildRelativeUri([]));
+
+        options["$skip"].ShouldBe("10000");
+        options["$top"].ShouldBe("20");
+    }
+
     [Fact]
     public async Task Guard_ReturnsInvalidWithMessage_AndOkWithNormalizedArguments()
     {

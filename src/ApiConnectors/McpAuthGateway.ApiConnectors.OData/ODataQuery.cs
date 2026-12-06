@@ -417,9 +417,16 @@ public sealed class ODataQuery
             _ => throw new ODataQueryException($"Argument '{name}' must be a boolean."),
         };
 
-    private static ODataPage DecodeCursor(JsonElement value) =>
-        value.ValueKind == JsonValueKind.String && ODataCursor.TryDecodePage(value.GetString()!, out var page)
-            ? page!
+    /// <summary>
+    /// The cursor is not signed, so its <c>$top</c>/<c>$skip</c> are caller input and get the same limits as the
+    /// <c>top</c>/<c>skip</c> arguments: a cursor must not reach deeper into the result than <c>skip</c> may.
+    /// </summary>
+    private ODataPage DecodeCursor(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String
+        && ODataCursor.TryDecodePage(value.GetString()!, out var page)
+        && (page!.Top ?? 0) <= Slice.Limits.MaxTop
+        && (page.Skip ?? 0) <= Slice.Limits.MaxSkip
+            ? page
             : throw new ODataQueryException("Invalid cursor. Pass the cursor exactly as returned by the previous page.");
 
     private object ParseKey(JsonElement id)
