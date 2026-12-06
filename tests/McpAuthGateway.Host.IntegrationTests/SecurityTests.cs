@@ -149,6 +149,26 @@ public sealed class SecurityTests : IAsyncDisposable
         (await PostAsync(http, carol)).ShouldNotBe(HttpStatusCode.TooManyRequests);
     }
 
+    // The limiter runs after authentication: requests without a valid token are rejected with 401 before it (and before
+    // any PDP or downstream call), and they do not use up the budget of a real subject.
+    [Fact]
+    public async Task Requests_without_a_valid_token_get_401_before_the_rate_limit()
+    {
+        _factory.Settings["Gateway:RateLimit:PermitLimit"] = "1";
+        using var http = _factory.CreateClient();
+        var forged = _factory.IssuerA.CreateToken(GatewayFactory.Audience, new Dictionary<string, object> { ["sub"] = "bob", ["azp"] = "mcp-client" }, signingKeyOverride: _factory.Untrusted.Key);
+
+        var statuses = new List<HttpStatusCode>();
+        foreach (var token in new[] { "garbage", forged, "garbage", forged })
+        {
+            statuses.Add(await PostAsync(http, token));
+        }
+
+        statuses.ShouldAllBe(s => s == HttpStatusCode.Unauthorized);
+        _factory.Pdp.Requests.ShouldBeEmpty();
+        (await PostAsync(http, GatewayFactory.Token(_factory.IssuerA, "bob", "sales"))).ShouldNotBe(HttpStatusCode.TooManyRequests);
+    }
+
     [Fact]
     public async Task Downstream_circuit_breaker_stops_calling_a_failing_service()
     {

@@ -29,7 +29,7 @@ shown in [architecture.md](architecture.md#data-flow).
 | 4 | **OData injection, filter oracles:** crafted query options read hidden fields or rows | I | Parse, allowlist, rebuild from the syntax tree; filtered and sorted fields count as access ([ADR-010](adr/010-odata-query-guard.md), [ADR-008](adr/008-attribute-authorization.md)) | guard tests, CsCheck property tests |
 | 5 | **Privilege escalation through `$expand`** | E, I | Navigation requires the target's rights plus the rights of each expanded field; constraints are applied to expanded entities | `SecurityTests`, scenario tests |
 | 6 | **Bypassing row constraints** (key access, `or` precedence, parentheses tricks, `$expand`) | I | Constraint combined with `and` on the syntax tree; key access rewritten as a filtered query; nested constraints for expansions; anything not translatable fails ([ADR-012](adr/012-downstream-enforcement.md)) | property test "constraint always confines the filter", scenarios 6–8 |
-| 7 | **Oversized queries / denial of service** | D | Limits for `top`, `skip`, filter nodes, orderby fields, expand depth, argument length; timeouts; rate limiting per subject; circuit breakers | `SecurityTests` |
+| 7 | **Oversized queries / denial of service** | D | Limits for `top`, `skip`, filter nodes, orderby fields, expand depth, argument length; timeouts; rate limiting per subject; circuit breakers. Requests without a valid token never reach the limiter but are rejected with 401 before any PDP or downstream call; unauthenticated floods and per-IP limits are left to the ingress; `/healthz` and `/readyz` stay internal | `SecurityTests` |
 | 8 | **SSRF through `nextLink`** | S, I | Only links inside the configured service root are accepted; the client receives an opaque cursor that carries only the paging state (skip token, `$top`, `$skip`; `$top` can only shrink; the cursor is unsigned caller input, so its `$top`/`$skip` are bounded by `MaxTop`/`MaxSkip`) | response guard tests, `SecurityTests` |
 | 9 | **Enumeration of tools or schema** | I | Unknown and denied tools produce identical errors; validation happens only after the coarse check | `SecurityTests` |
 | 10 | **TOCTOU:** rights change between check and call | E | Fine check immediately before the call; short decision cache invalidated by policy version ([ADR-007](adr/007-decision-cache-and-policy-version.md)); the downstream API may enforce its own rights (token exchange) | cache tests |
@@ -48,6 +48,10 @@ shown in [architecture.md](architecture.md#data-flow).
 - A compromised gateway can read everything its downstream credential allows. Token exchange plus authorization
   in the downstream API (target picture of ADR-012) reduces this.
 - `ExposeDeniedAttributes=true` (demo) reveals field names to callers who hold the tool action.
+- The gateway has no limit for requests without a valid token; each costs at most a JWT parse and one signature
+  check. Without an ingress that limits per IP, such a flood is an ordinary HTTP flood against the gateway.
+- Keycloak's brute-force protection (enabled in the demo realm) lets anyone lock a known user out for a while by
+  sending wrong passwords; this concerns the IdP, not the gateway.
 - The coarse `tools/list` check can show a tool whose call is later denied at field level; accepted by design.
 - Keycloak's standard token exchange issues no `act` claim, so the downstream API cannot see that the gateway acted
   on the user's behalf.

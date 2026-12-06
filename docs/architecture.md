@@ -245,7 +245,12 @@ violations.
   invalidated by the policy version; never caches `Indeterminate`.
 - **Resilience:** PDP calls are wrapped in a timeout and a circuit breaker; the downstream HTTP client has a total
   timeout, one retry, a circuit breaker and an attempt timeout. A failing PDP means deny; there is no break-glass mode.
-- **Rate limiting:** fixed window per subject (`Gateway:RateLimit`).
+- **Rate limiting:** fixed window per issuer, subject and client (`Gateway:RateLimit`). It runs after authentication
+  and protects the expensive part (PDP, downstream API, token exchange). Requests without a valid token are rejected
+  with 401 before it, at little cost: no PDP or downstream call, JWKS refreshes for unknown key IDs are throttled by the
+  JWT handler. Flooding with such requests, and per-IP limits, belong to the ingress (reverse proxy, WAF).
+- **Health endpoints:** `/healthz` and `/readyz` are anonymous and not rate-limited; `/readyz` asks the PDP and the
+  identity providers (mostly from caches). Expose them only to the internal network or the orchestrator.
 - **Audit and observability:** audit events carry time, correlation ID, issuer, subject, client, tool, action,
   attributes, decision, reason code, policy version, applied constraints and duration; never tokens or filter
   values. Spans: `authz.check.coarse` → `tool.analyze` (`odata.guard`) → `authz.check.fine` → `connector.invoke`.

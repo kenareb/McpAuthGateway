@@ -283,10 +283,11 @@ public static class GatewayHost
             return RateLimitPartition.GetNoLimiter("unlimited");
         }
 
+        // The limiter runs after authentication and authorization, and /mcp requires an authenticated caller, so every
+        // request here carries a validated token. Requests without a valid token are answered with 401 before, at
+        // little cost (no PDP or downstream call); flooding with them is left to the ingress (see the threat model).
         var user = context.User;
-        var key = user.Identity?.IsAuthenticated == true
-            ? $"{user.FindFirst("iss")?.Value}|{user.FindFirst("sub")?.Value}|{user.FindFirst("azp")?.Value ?? user.FindFirst("client_id")?.Value}"
-            : "anonymous|" + context.Connection.RemoteIpAddress;
+        var key = $"{user.FindFirst("iss")?.Value}|{user.FindFirst("sub")?.Value}|{user.FindFirst("azp")?.Value ?? user.FindFirst("client_id")?.Value}";
 
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
