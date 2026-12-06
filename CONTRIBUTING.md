@@ -2,21 +2,11 @@
 
 Thanks for your interest. Issues and pull requests are welcome; for larger changes please open an issue first.
 
-## Contributor License Agreement
+## License of contributions
 
-Before a pull request can be merged, every author must sign the
-[Contributor License Agreement](CLA.md) once. A bot comments on your first pull request; sign by replying with:
-
-```text
-I have read the CLA Document and I hereby sign the CLA
-```
-
-The signature covers all your future contributions. If the check stays red, comment `recheck`.
-
-Why: the project is released under the MIT License, and that stays so. The CLA lets the maintainer also offer the
-project, or parts of it, under other license terms in the future, including commercial ones, without having to
-track down every contributor. You keep the copyright in your contributions, and the MIT-licensed releases remain
-available to everyone.
+The project is released under the [MIT License](LICENSE.md). Contributions are accepted under the same license
+(inbound = outbound); there is no separate agreement to sign. By opening a pull request you confirm that you have the
+right to submit your contribution under these terms.
 
 ## Ground rules
 
