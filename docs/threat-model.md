@@ -42,6 +42,7 @@ shown in [architecture.md](architecture.md#data-flow).
 | 17 | **Secrets in the public repository** | I | Secrets only in user secrets, environment variables or `docker/.env` (git-ignored); enable secret scanning and push protection on GitHub | review, `.gitignore` |
 | 18 | **Spoofed or tampered PDP:** a fake OPA or OpenFGA endpoint answers `Permit`, or the policy store is changed | S, T, E | PDP reachable only on an internal network; optional bearer token or pre-shared key (`ApiToken`, from secrets); TLS outside local demos; OpenFGA store name must be unique, model id can be pinned; policy version in every audit event | adapter tests, review |
 | 19 | **Data leaking to the PDP** | I | Only subject attributes, action, resource and attribute names (OPA); only role and action names (OpenFGA); no tokens, prompt text or filter values | adapter tests "no token/user id sent" |
+| 20 | **Known vulnerabilities in own code, workflows or dependencies** | T, I, E | CodeQL (`security-extended`) for C# and the GitHub Actions workflows on every push, pull request and weekly; vulnerable-package check in CI; dependency review blocks pull requests that add a vulnerable dependency; Dependabot for NuGet, actions and Docker images | `codeql.yml`, `ci.yml` |
 
 ## Residual risks
 
