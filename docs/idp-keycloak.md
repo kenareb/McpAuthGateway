@@ -104,3 +104,62 @@ so an ID token issued to that client would pass the audience check.
    (e.g. MCP Inspector) to `http://localhost:8080/mcp`. The client discovers Keycloak via
    `/.well-known/oauth-protected-resource/mcp`, logs in as alice with PKCE and calls `tools/list` and `tools/call`.
 4. Repeat as carol: only the tools permitted for `viewer` are listed.
+
+## Connecting MCP clients
+
+The demo realm does **not** allow dynamic client registration (DCR). Clients use the pre-registered public client
+`mcp-client` instead. A client that tries DCR, because it found no client ID in its configuration, fails at Keycloak
+with:
+
+```text
+Dynamic Client Registration rejected (HTTP 403): {"error":"insufficient_scope","error_description":"Policy 'Allowed Client Scopes' rejected request to client-registration service. Details: Not permitted to use specified clientScope"}
+```
+
+The client asks for `mcp:tools` (the scope the gateway publishes in `scopes_supported`), and Keycloak's policy for
+anonymous registrations only allows the realm's default scopes. Configure the client ID instead of opening
+registration: anonymous DCR would let anyone who reaches Keycloak create clients.
+
+What every client needs:
+
+| Setting | Value |
+|---|---|
+| Server URL | the gateway's MCP endpoint, e.g. `http://localhost:8080/mcp` |
+| Client ID | `mcp-client` (public, no secret, PKCE S256) |
+| Scope | none or `mcp:tools`; `mcp:tools` is a default scope of `mcp-client` and puts the gateway into `aud` |
+| Redirect URI | a loopback URI: `http://127.0.0.1/*`, `http://localhost/*` or `http://localhost:6274/*` (MCP Inspector) |
+
+### opencode
+
+In `opencode.jsonc` (project) or the global opencode configuration:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "mcp-auth-gateway": {
+        "type": "remote",
+        "url": "http://localhost:8080/mcp",
+        "oauth": {
+          "client_id": "mcp-client",
+          "callback_port": 19876,
+          "redirect_uri": "http://127.0.0.1:19876/callback"
+        }
+      }
+    }
+  }
+}
+```
+
+- `client_id` takes priority over DCR, so opencode skips the registration.
+- No `client_secret`: `mcp-client` is public.
+- `redirect_uri` and `callback_port` pin the local callback. The URI must match a redirect URI of `mcp-client`;
+  `http://127.0.0.1/*` covers it, as Keycloak accepts any port for the loopback address (RFC 8252). If Keycloak
+  answers `Invalid parameter: redirect_uri`, add the exact URI to `mcp-client` in the admin console.
+- Sign in with `opencode mcp auth mcp-auth-gateway` or in the TUI with `/mcps`, then log in as a demo user.
+  `opencode mcp logout mcp-auth-gateway` removes the stored tokens, e.g. to switch to another demo user.
+- When the gateway runs in Docker Compose on another port, change `url` only; the token audience stays the
+  canonical URI (`Gateway:CanonicalUri`).
+
+A client that was already registered through DCR keeps its stored client ID. Log out (or delete its stored
+credentials) after changing the configuration.
