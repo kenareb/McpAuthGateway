@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -10,6 +11,9 @@ namespace McpAuthGateway.Host.IntegrationTests;
 /// <summary>The Keycloak of <c>docker/docker-compose.yml</c> for external tests; settings come from the environment.</summary>
 internal static class KeycloakDemo
 {
+    // The realm's brute force protection answers concurrent logins of one user with 401, and test classes run in parallel.
+    private static readonly SemaphoreSlim OneLogin = new(1, 1);
+
     public static string? Url { get; } = Environment.GetEnvironmentVariable("MCPGW_KEYCLOAK_URL");
 
     public static string? Password { get; } = Environment.GetEnvironmentVariable("MCPGW_DEMO_PASSWORD");
@@ -32,9 +36,17 @@ internal static class KeycloakDemo
             ["password"] = Password!,
             ["scope"] = "openid",
         });
-        using var response = await http.PostAsync(new Uri(TokenEndpoint), form, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        return json.RootElement.GetProperty("access_token").GetString()!;
+        await OneLogin.WaitAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            using var response = await http.PostAsync(new Uri(TokenEndpoint), form, TestContext.Current.CancellationToken);
+            response.EnsureSuccessStatusCode();
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            return json.RootElement.GetProperty("access_token").GetString()!;
+        }
+        finally
+        {
+            OneLogin.Release();
+        }
     }
 }
