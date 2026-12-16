@@ -1,0 +1,34 @@
+{
+  "Employees": {
+    "action": "employee:list",
+    "fields": {
+      "employee:read": [ "EmployeeID", "FirstName", "LastName", "Title" ],
+      "employee:read_internal": [ "City", "Country", "Extension", "ReportsTo" ],
+      "employee:read_sensitive": [ "BirthDate", "HireDate", "HomePhone", "Address", "PostalCode", "Notes" ]
+    }
+  },
+  "Customers": {
+    "action": "customer:list",
+    "fields": {
+      "customer:read": [ "CustomerID", "CompanyName", "ContactTitle", "Country" ],
+      "customer:read_internal": [ "City", "Region" ],
+      "customer:read_contact": [ "ContactName", "Address", "PostalCode", "Phone", "Fax" ]
+    }
+  },
+  "Products": {
+    "action": "article:list",
+    "fields": {
+      "article:read": [ "ProductID", "ProductName", "QuantityPerUnit", "Discontinued" ],
+      "article:read_stock": [ "UnitsInStock", "UnitsOnOrder", "ReorderLevel" ],
+      "price:read": [ "UnitPrice" ],
+      "price:list": [ "Order_Details" ]
+    }
+  },
+  "Order_Details": {
+    "action": "price:list",
+    "fields": {
+      "price:list": [ "OrderID", "ProductID" ],
+      "price:read": [ "UnitPrice", "Quantity", "Discount" ]
+    }
+  }
+}

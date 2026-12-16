@@ -1,0 +1,11 @@
+{
+  "description": "Deliberately wrong, to show the second check of the Northwind service: hr_uk has no row constraint and viewer may list employees. Never use it as a template.",
+  "roles": {
+    "hr_uk": {
+      "actions": [ "employee:list", "employee:read", "employee:read_internal", "employee:read_sensitive" ]
+    },
+    "viewer": {
+      "actions": [ "employee:list", "employee:read", "article:list", "article:read" ]
+    }
+  }
+}

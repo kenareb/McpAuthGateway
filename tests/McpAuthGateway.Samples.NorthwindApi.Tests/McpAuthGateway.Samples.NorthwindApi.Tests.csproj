@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- No TestKit: it references the gateway and OData 9, the sample service runs on OData 8. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.OData.Core" VersionOverride="8.4.4" />
+    <PackageReference Include="Microsoft.OData.Edm" VersionOverride="8.4.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\samples\McpAuthGateway.Samples.NorthwindApi\McpAuthGateway.Samples.NorthwindApi.csproj" />
+  </ItemGroup>
+
+</Project>

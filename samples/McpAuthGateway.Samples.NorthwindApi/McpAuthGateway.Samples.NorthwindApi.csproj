@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    A stand-in for a protected downstream API. It references no gateway project on purpose: it checks tokens and rights
+    with its own code, as a service of another team would.
+  -->
+
+  <ItemGroup>
+    <EmbeddedResource Include="access-model.json" LogicalName="access-model.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OData" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- Microsoft.AspNetCore.OData 9 needs OData 8; the gateway uses OData 9. -->
+    <PackageReference Include="Microsoft.OData.Core" VersionOverride="8.4.4" />
+    <PackageReference Include="Microsoft.OData.Edm" VersionOverride="8.4.4" />
+  </ItemGroup>
+
+</Project>

@@ -24,6 +24,9 @@
     <Project Path="src/ApiConnectors/McpAuthGateway.ApiConnectors.OData/McpAuthGateway.ApiConnectors.OData.csproj" />
     <Project Path="src/ApiConnectors/McpAuthGateway.ApiConnectors.Northwind/McpAuthGateway.ApiConnectors.Northwind.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/McpAuthGateway.Samples.NorthwindApi/McpAuthGateway.Samples.NorthwindApi.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
     <Project Path="tests/McpAuthGateway.TestKit/McpAuthGateway.TestKit.csproj" />
@@ -33,5 +36,6 @@
     <Project Path="tests/McpAuthGateway.ApiConnectors.Tests/McpAuthGateway.ApiConnectors.Tests.csproj" />
     <Project Path="tests/McpAuthGateway.Architecture.Tests/McpAuthGateway.Architecture.Tests.csproj" />
     <Project Path="tests/McpAuthGateway.Host.IntegrationTests/McpAuthGateway.Host.IntegrationTests.csproj" />
+    <Project Path="tests/McpAuthGateway.Samples.NorthwindApi.Tests/McpAuthGateway.Samples.NorthwindApi.Tests.csproj" />
   </Folder>
 </Solution>

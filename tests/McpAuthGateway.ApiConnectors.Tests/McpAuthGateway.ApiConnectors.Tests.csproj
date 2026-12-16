@@ -10,4 +10,9 @@
     <ProjectReference Include="..\McpAuthGateway.TestKit\McpAuthGateway.TestKit.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The sample service classifies its fields itself; AccessModelParityTests compares it with the gateway. -->
+    <None Include="..\..\samples\McpAuthGateway.Samples.NorthwindApi\access-model.json" Link="access-model.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

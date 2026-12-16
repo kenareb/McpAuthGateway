@@ -28,3 +28,7 @@ dotnet_diagnostic.IDE0005.severity = warning
 dotnet_diagnostic.CA1707.severity = none
 # Inline array literals keep test data readable.
 dotnet_diagnostic.CA1861.severity = none
+
+[samples/**.cs]
+# Names of the Northwind service, e.g. Order_Details.
+dotnet_diagnostic.CA1707.severity = none
