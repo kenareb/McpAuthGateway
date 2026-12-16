@@ -18,3 +18,4 @@ decision supersedes it with a new ADR.
 | [011](011-testability.md) | Testability without external services | Accepted |
 | [012](012-downstream-enforcement.md) | Enforcement towards the downstream API: query rewriting | Accepted |
 | [013](013-opa-and-openfga-adapters.md) | PDP adapters for Open Policy Agent and OpenFGA | Accepted |
+| [014](014-protected-northwind-sample.md) | Protected Northwind sample and a second gateway instance | Accepted |

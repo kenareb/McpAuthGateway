@@ -34,7 +34,7 @@ flowchart LR
 Prerequisites: Docker, PowerShell 7 or Windows PowerShell 5.1. The gateway calls the public Northwind service, so
 it needs internet access.
 
-1. Create the local secrets file and replace the three `change-me` values with passwords of your choice:
+1. Create the local secrets file and replace the four `change-me` values with passwords of your choice:
 
    ```powershell
    Copy-Item docker/.env.example docker/.env
@@ -66,7 +66,11 @@ To decide with Open Policy Agent or OpenFGA instead of the in-memory PDP, set `M
 `--profile openfga`). The smoke test gives the same results. If port 8080 is taken, set `MCPGW_GATEWAY_PORT` and pass
 `-Gateway http://localhost:<port>/mcp` to the smoke test.
 
-Stop the stack with `docker compose -f docker/docker-compose.yml --profile opa --profile openfga down`.
+To see token exchange and a downstream API that checks tokens and rights itself, add `--profile protected`: a second
+gateway instance on port 8089 with its own audience, in front of a protected Northwind service. See
+[the demo in docs/token-exchange.md](docs/token-exchange.md#demo-a-downstream-api-that-checks-for-itself).
+
+Stop the stack with `docker compose -f docker/docker-compose.yml --profile opa --profile openfga --profile protected down`.
 
 ### Demo users
 
@@ -103,7 +107,8 @@ All tests run without external services: the TestKit provides a token issuer in 
 a fake OData server and a fake token endpoint. Tests against real services carry `Category=External` and skip
 themselves unless enabled (`MCPGW_NORTHWIND_EXTERNAL=1` for the public Northwind service; `MCPGW_KEYCLOAK_URL`,
 `MCPGW_DEMO_PASSWORD` and optionally `MCPGW_GATEWAY_CLIENT_SECRET` for the Keycloak of the Compose stack;
-`MCPGW_OPA_URL` and `MCPGW_OPENFGA_URL` for the PDP engines). Coverage is described in
+`MCPGW_OPA_URL` and `MCPGW_OPENFGA_URL` for the PDP engines; `MCPGW_PROTECTED_URL`, `MCPGW_PUBLIC_URL`,
+`MCPGW_NORTHWIND_API_URL` and `MCPGW_PROTECTED_CLIENT_SECRET` for the profile `protected`). Coverage is described in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Repository layout
@@ -115,6 +120,7 @@ themselves unless enabled (`MCPGW_NORTHWIND_EXTERNAL=1` for the public Northwind
 | `src/IdentityAdapters` | Keycloak and Auth0 profiles (claim mapping), RFC 8693 token exchange client |
 | `src/AuthAdapters` | In-memory reference PDP, Open Policy Agent and OpenFGA adapters, template for an HTTP PDP |
 | `src/ApiConnectors` | OData base library (query guard, rewriting, response guard) and the Northwind connector |
+| `samples` | A protected Northwind service that validates exchanged tokens and asks the PDP itself |
 | `tests` | Unit, contract, guard, property-based, architecture, security and integration tests |
 | `docker` | Dockerfile, Compose file, Keycloak realm import |
 | `docs` | Architecture, ADRs, threat model, IdP, OData, token exchange and authorization guides |

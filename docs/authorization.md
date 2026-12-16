@@ -67,6 +67,8 @@ For a request (subject roles, action, attributes):
    and paging (usage `Paged`): **a role that grants a list action must also grant the action of the key fields**
    (Northwind: `employee:list` needs `employee:read` for `EmployeeID`, `customer:list` needs `customer:read`,
    `article:list` needs `article:read`; `price:list` covers the `Order_Details` keys itself). The demo roles do.
+   A role must also be allowed to read the fields of its own row constraints: a downstream API that asks the PDP itself
+   sees them in the query of the gateway ([ADR-014](adr/014-protected-northwind-sample.md)).
 3. **Row constraints** come only from the roles that grant the action. Per entity type:
    - a single granting role with a predicate → that predicate;
    - several granting roles with predicates → `or` of them (union of the allowed rows);

@@ -74,6 +74,7 @@ flowchart TB
 | `AuthAdapters.OpenFga` | PDP adapter for OpenFGA: token roles checked as usersets with `batch-check`, row filters via `list-objects` plus a predicate file |
 | `ApiConnectors.OData` | Query guard, footprint analysis, rebuild, row-constraint rewriting, response guard, cursor |
 | `ApiConnectors.Northwind` | Demo connector: EDM snapshot, slice, tool definitions, attribute classification |
+| `samples/…NorthwindApi` | Not part of the gateway: a protected downstream API for the token exchange demo ([ADR-014](adr/014-protected-northwind-sample.md)) |
 
 The dependency rules are enforced by `McpAuthGateway.Architecture.Tests`: the core references no MCP SDK,
 ASP.NET Core or OData; adapter families do not reference each other, and PDP adapters share only the template; only the token exchange credential provider

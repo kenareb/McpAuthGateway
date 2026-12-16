@@ -88,6 +88,7 @@ jobs:
       KC_ADMIN_PASSWORD: unused
       MCPGW_DEMO_PASSWORD: unused
       MCPGW_GATEWAY_CLIENT_SECRET: unused
+      MCPGW_PROTECTED_CLIENT_SECRET: unused
     steps:
       - uses: actions/checkout@v7
 
@@ -121,6 +122,41 @@ jobs:
         if: failure()
         run: docker compose -f docker/docker-compose.yml --profile opa --profile openfga logs
 
+  # Compose profile "protected": real Keycloak tokens, token exchange, and the Northwind service that asks OPA itself.
+  token-exchange:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      # Throwaway containers without access from outside: the placeholder passwords of the example file are enough.
+      - name: Start Keycloak, OPA, the Northwind service and both gateways
+        run: |
+          cp docker/.env.example docker/.env
+          docker compose -f docker/docker-compose.yml --profile protected up -d --build
+          for url in http://localhost:8080/readyz http://localhost:8089/readyz http://localhost:8090/healthz; do
+            curl -fsS --retry 30 --retry-delay 1 --retry-all-errors "$url"
+          done
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: End-to-end tests
+        env:
+          MCPGW_KEYCLOAK_URL: http://localhost:8180
+          MCPGW_PUBLIC_URL: http://localhost:8080/mcp
+          MCPGW_PROTECTED_URL: http://localhost:8089/mcp
+          MCPGW_NORTHWIND_API_URL: http://localhost:8090/odata/
+        run: |
+          set -a; . docker/.env; set +a
+          dotnet restore tests/McpAuthGateway.Host.IntegrationTests --locked-mode
+          dotnet test --project tests/McpAuthGateway.Host.IntegrationTests --no-restore -- --filter-trait "Category=External"
+
+      - name: Container logs
+        if: failure()
+        run: docker compose -f docker/docker-compose.yml --profile protected logs
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -128,3 +164,5 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build image
         run: docker build -f docker/Dockerfile -t mcp-auth-gateway:ci .
+      - name: Build the sample service image
+        run: docker build -f docker/northwind-api.Dockerfile -t northwind-api:ci .

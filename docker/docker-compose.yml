@@ -1,5 +1,7 @@
 # Local development environment. Copy .env.example to .env and fill in the values first.
 #   docker compose -f docker/docker-compose.yml up -d
+# With a second gateway instance in front of a protected Northwind service (docs/token-exchange.md):
+#   docker compose -f docker/docker-compose.yml --profile protected up -d --build
 name: mcp-auth-gateway
 
 services:
@@ -16,6 +18,7 @@ services:
       # Placeholders in keycloak/mcp-realm.json
       MCPGW_DEMO_PASSWORD: ${MCPGW_DEMO_PASSWORD:?set MCPGW_DEMO_PASSWORD in docker/.env}
       MCPGW_GATEWAY_CLIENT_SECRET: ${MCPGW_GATEWAY_CLIENT_SECRET:?set MCPGW_GATEWAY_CLIENT_SECRET in docker/.env}
+      MCPGW_PROTECTED_CLIENT_SECRET: ${MCPGW_PROTECTED_CLIENT_SECRET:?set MCPGW_PROTECTED_CLIENT_SECRET in docker/.env}
     ports:
       - "127.0.0.1:8180:8080"
     volumes:
@@ -32,7 +35,7 @@ services:
   #   MCPGW_PDP=OpenFga  docker compose -f docker/docker-compose.yml --profile openfga up -d --build
   opa:
     image: openpolicyagent/opa:1.23.0
-    profiles: ["opa"]
+    profiles: ["opa", "protected"]
     command: ["run", "--server", "--addr=0.0.0.0:8181", "--ignore=*_test.rego", "/policies"]
     ports:
       - "127.0.0.1:8181:8181"
@@ -102,6 +105,75 @@ services:
     ports:
       # Change the host port with MCPGW_GATEWAY_PORT if 8080 is taken; the canonical URI follows it.
       - "127.0.0.1:${MCPGW_GATEWAY_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  # Profile "protected": a Northwind service that checks tokens and rights itself, and a gateway instance for it.
+  # The instance has its own canonical URI, audience and Keycloak clients, so tokens of the public instance are
+  # worthless here and vice versa.
+  northwind-api:
+    build:
+      context: ..
+      dockerfile: docker/northwind-api.Dockerfile
+    profiles: ["protected"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      opa:
+        condition: service_started
+    environment:
+      Northwind__Token__Issuer: http://localhost:8180/realms/mcp
+      Northwind__Token__MetadataAddress: http://keycloak:8080/realms/mcp/.well-known/openid-configuration
+      Northwind__Token__RequireHttpsMetadata: "false"
+      # Only tokens exchanged by the protected gateway instance are accepted.
+      Northwind__Token__AuthorizedParty: http://localhost:8089/mcp
+      Northwind__Opa__BaseUrl: http://opa:8181/
+    ports:
+      # Published only to show that the service refuses direct calls; the gateway uses the internal network.
+      - "127.0.0.1:8090:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  gateway-protected:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    profiles: ["protected"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      opa:
+        condition: service_started
+      northwind-api:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # The same OPA policy as the service. InMemory plus the faulty policy shows the service's second check.
+      Gateway__Authorization__Provider: ${MCPGW_PROTECTED_PDP:-Opa}
+      Gateway__Authorization__Opa__BaseUrl: http://opa:8181/
+      Gateway__Authorization__InMemory__PolicyFile: ${MCPGW_PROTECTED_POLICY_FILE:-policies/demo-policy.json}
+      Gateway__Identity__Providers__0__MetadataAddress: http://keycloak:8080/realms/mcp/.well-known/openid-configuration
+      # As for the public instance: the port may change, audience and client id stay as in the realm import.
+      Gateway__CanonicalUri: http://localhost:${MCPGW_PROTECTED_PORT:-8089}/mcp
+      Gateway__Identity__Providers__0__Audience: http://localhost:8089/mcp
+      Gateway__DownstreamAuth__TokenEndpoint: http://keycloak:8080/realms/mcp/protocol/openid-connect/token
+      Gateway__DownstreamAuth__ClientId: http://localhost:8089/mcp
+      Gateway__DownstreamAuth__ClientSecret: ${MCPGW_PROTECTED_CLIENT_SECRET:?set MCPGW_PROTECTED_CLIENT_SECRET in docker/.env}
+      Gateway__Connectors__Northwind__BaseUrl: http://northwind-api:8080/odata/
+      # TokenExchange (default) or None; with None the service answers 401.
+      Gateway__Connectors__Northwind__Credential: ${MCPGW_PROTECTED_CREDENTIAL:-TokenExchange}
+      Gateway__Connectors__Northwind__DownstreamToken__Audience: northwind-api
+      Gateway__Connectors__Northwind__DownstreamToken__Scopes__0: odata.read
+    volumes:
+      - ../samples/policies:/samples/policies:ro
+    ports:
+      - "127.0.0.1:${MCPGW_PROTECTED_PORT:-8089}:8080"
     read_only: true
     tmpfs:
       - /tmp

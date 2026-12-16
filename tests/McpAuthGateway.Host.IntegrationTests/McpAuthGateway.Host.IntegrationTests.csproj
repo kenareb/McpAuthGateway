@@ -9,4 +9,8 @@
     <ProjectReference Include="..\McpAuthGateway.TestKit\McpAuthGateway.TestKit.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\samples\policies\faulty-gateway-policy.json" Link="faulty-gateway-policy.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

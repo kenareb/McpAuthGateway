@@ -23,8 +23,8 @@ shown in [architecture.md](architecture.md#data-flow).
 
 | # | Threat | STRIDE | Mitigation | Verified by |
 |---|---|---|---|---|
-| 1 | **Token passthrough / confused deputy:** the caller's token reaches the downstream API | E, I | Never forwarded; connectors use `None`, client credentials or RFC 8693 exchange ([ADR-006](adr/006-no-token-passthrough.md)); raw token only as `SecretString` through `ISubjectTokenAccessor`, used only by the exchange provider | protected fake OData server, `SecurityTests`, architecture test |
-| 2 | **Audience confusion / multi-IdP mix-up:** a token of IdP A is accepted with the rules of IdP B, or a token for another API is accepted | S | Scheme selected by `iss`; each scheme validates its own issuer, keys and audience (canonical URI) and accepts only access tokens (Keycloak `typ` claim, optional header `ValidTypes` such as `at+jwt`) ([ADR-009](adr/009-multi-idp.md)) | identity contract tests, mix-up negative tests, token type tests |
+| 1 | **Token passthrough / confused deputy:** the caller's token reaches the downstream API | E, I | Never forwarded; connectors use `None`, client credentials or RFC 8693 exchange ([ADR-006](adr/006-no-token-passthrough.md)); raw token only as `SecretString` through `ISubjectTokenAccessor`, used only by the exchange provider | protected fake OData server, `SecurityTests`, architecture test, `ProtectedNorthwindExternalTests` |
+| 2 | **Audience confusion / multi-IdP mix-up:** a token of IdP A is accepted with the rules of IdP B, or a token for another API is accepted | S | Scheme selected by `iss`; each scheme validates its own issuer, keys and audience (canonical URI) and accepts only access tokens (Keycloak `typ` claim, optional header `ValidTypes` such as `at+jwt`) ([ADR-009](adr/009-multi-idp.md)); every gateway instance has its own audience ([ADR-014](adr/014-protected-northwind-sample.md)) | identity contract tests, mix-up negative tests, token type tests, tokens presented to the other instance |
 | 3 | **Prompt injection** through tool results or descriptions steers the model to call tools | E | Rights depend only on subject, action, resource and attributes, never on model text; every call is checked | pipeline tests |
 | 4 | **OData injection, filter oracles:** crafted query options read hidden fields or rows | I | Parse, allowlist, rebuild from the syntax tree; filtered and sorted fields count as access ([ADR-010](adr/010-odata-query-guard.md), [ADR-008](adr/008-attribute-authorization.md)) | guard tests, CsCheck property tests |
 | 5 | **Privilege escalation through `$expand`** | E, I | Navigation requires the target's rights plus the rights of each expanded field; constraints are applied to expanded entities | `SecurityTests`, scenario tests |
@@ -47,7 +47,8 @@ shown in [architecture.md](architecture.md#data-flow).
 ## Residual risks
 
 - A compromised gateway can read everything its downstream credential allows. Token exchange plus authorization
-  in the downstream API (target picture of ADR-012) reduces this.
+  in the downstream API (target picture of ADR-012) reduces this; the Compose profile `protected` shows it.
+- With a shared PDP, the downstream API's own check does not catch a mistake in the policy itself (ADR-014).
 - `ExposeDeniedAttributes=true` (demo) reveals field names to callers who hold the tool action.
 - The gateway has no limit for requests without a valid token; each costs at most a JWT parse and one signature
   check. Without an ingress that limits per IP, such a flood is an ordinary HTTP flood against the gateway.

@@ -1,18 +1,23 @@
 <#
 .SYNOPSIS
   End-to-end smoke test of the Docker Compose stack: signs in a demo user at Keycloak (password grant of the public
-  mcp-client), lists the visible tools and calls one. Tokens and passwords are never printed.
+  mcp-client by default), lists the visible tools and calls one. Tokens and passwords are never printed.
 
 .EXAMPLE
   docker compose -f docker/docker-compose.yml up -d --build
   ./tools/smoke-test.ps1 -User bob
   ./tools/smoke-test.ps1 -User carol -Tool articles_query -Arguments '{"select":"ProductName,UnitPrice"}'
+
+.EXAMPLE
+  # The protected instance (Compose profile "protected") has its own client and audience.
+  ./tools/smoke-test.ps1 -User dave -Gateway http://localhost:8089/mcp -Client mcp-client-protected -Tool employees_query -Arguments '{"select":"LastName,Country"}'
 #>
 param(
     [ValidateSet('alice', 'bob', 'carol', 'dave')] [string] $User = 'bob',
     [string] $Tool = 'articles_query',
     [string] $Arguments = '{"top":3}',
     [string] $Gateway = 'http://localhost:8080/mcp',
+    [string] $Client = 'mcp-client',
     [string] $TokenEndpoint = 'http://localhost:8180/realms/mcp/protocol/openid-connect/token',
     # Defaults to MCPGW_DEMO_PASSWORD from docker/.env.
     [securestring] $Password
@@ -30,7 +35,7 @@ if (-not $Password) {
 }
 
 $token = (Invoke-RestMethod -Method Post -Uri $TokenEndpoint -Body @{
-        grant_type = 'password'; client_id = 'mcp-client'; username = $User; password = $plain; scope = 'openid mcp:tools'
+        grant_type = 'password'; client_id = $Client; username = $User; password = $plain; scope = 'openid mcp:tools'
     }).access_token
 $plain = $null
 

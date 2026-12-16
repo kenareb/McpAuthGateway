@@ -55,5 +55,7 @@ Run coverage per test project; with `--solution` every project writes to the sam
   (`PdpWireFormat`, `PdpHttpTransport`); the OPA and OpenFGA adapters are worked examples. Changes to the demo policy
   go into all three versions (`policies/demo-policy.json`, `policies/opa`, `policies/openfga`); the parity test in
   the `pdp-engines` CI job compares them.
+- **Field classification:** a change in `NorthwindModel.cs` also goes into `access-model.json` of the sample service
+  (`AccessModelParityTests` compares them).
 - **OData service:** see "Connecting another OData service" in [docs/odata-northwind.md](docs/odata-northwind.md).
 - **Identity provider:** implement `IIdentityProviderProfile` and add contract tests with TestKit tokens.

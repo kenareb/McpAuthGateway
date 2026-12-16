@@ -14,7 +14,8 @@ docker compose -f docker/docker-compose.yml up -d --wait
 Keycloak listens on <http://localhost:8180> (admin console: user `admin`, password `KC_ADMIN_PASSWORD`).
 The realm `mcp` is imported from [`docker/keycloak/mcp-realm.json`](../docker/keycloak/mcp-realm.json)
 on first start. Passwords and client secrets are **not** in the file: the import resolves the
-placeholders `${MCPGW_DEMO_PASSWORD}` and `${MCPGW_GATEWAY_CLIENT_SECRET}` from `docker/.env`.
+placeholders `${MCPGW_DEMO_PASSWORD}`, `${MCPGW_GATEWAY_CLIENT_SECRET}` and `${MCPGW_PROTECTED_CLIENT_SECRET}` from
+`docker/.env`.
 
 To re-import after changing the realm file: `docker compose -f docker/docker-compose.yml down` and `up` again
 (Keycloak skips the import if the realm already exists).
@@ -24,15 +25,20 @@ To re-import after changing the realm file: `docker compose -f docker/docker-com
 | Item | Value | Purpose |
 |---|---|---|
 | Realm | `mcp`, issuer `http://localhost:8180/realms/mcp` | |
-| Client scope `mcp:tools` | audience mapper → client `http://localhost:8080/mcp` | binds tokens to the gateway (`aud` = `CanonicalUri`) |
-| Client `mcp-client` | public, authorization code + PKCE (S256), `mcp:tools` as default scope | the MCP client (e.g. MCP Inspector on port 6274, loopback redirects) |
+| Client scope `mcp:tools` | – | the scope the gateways publish; carries no audience |
+| Client `mcp-client` | public, authorization code + PKCE (S256), `mcp:tools` as default scope, audience mapper → `http://localhost:8080/mcp` | the MCP client (e.g. MCP Inspector on port 6274, loopback redirects) |
 | Client `http://localhost:8080/mcp` | confidential, no login flows, standard token exchange enabled, only `basic` and `roles` as default scopes, `odata.read` optional | the gateway itself; used for token exchange ([token-exchange.md](token-exchange.md)) |
+| Client `mcp-client-protected` | like `mcp-client`, audience mapper → `http://localhost:8089/mcp` | the MCP client of the protected gateway instance |
+| Client `http://localhost:8089/mcp` | like the gateway client above, own secret | the protected gateway instance ([token-exchange.md](token-exchange.md)) |
 | Client `northwind-api` | confidential, no flows | audience of exchanged downstream tokens |
 | Client scope `odata.read` | audience mapper → `northwind-api` | requested during token exchange |
 | Realm roles | `hr`, `sales`, `viewer`, `hr_uk` | demo roles of the PDP policy |
 | Users | alice → `hr`, bob → `sales`, carol → `viewer`, dave → `hr_uk` | password `MCPGW_DEMO_PASSWORD` |
 
-`mcp-client` also allows the password grant (direct access grants) so that scripts and the optional
+The audience mapper sits on the MCP client, not on the scope, so a token is valid at one gateway instance only
+([ADR-014](adr/014-protected-northwind-sample.md)).
+
+Both MCP clients also allow the password grant (direct access grants) so that scripts and the optional
 end-to-end tests can fetch tokens without a browser. **This is for local development only**; disable it in
 any shared environment.
 
@@ -46,7 +52,7 @@ See [spike0-findings.md](spike0-findings.md).
 ### RFC 8707 `resource` parameter
 
 Keycloak 26.4 ignores the `resource` parameter; the audience is therefore enforced by the audience mapper of
-the `mcp:tools` scope. MCP clients that send `resource` still work, because the mapper sets the same value.
+the MCP client. MCP clients that send `resource` still work, because the mapper sets the same value.
 
 ## Gateway configuration
 
@@ -119,14 +125,23 @@ The client asks for `mcp:tools` (the scope the gateway publishes in `scopes_supp
 anonymous registrations only allows the realm's default scopes. Configure the client ID instead of opening
 registration: anonymous DCR would let anyone who reaches Keycloak create clients.
 
-What every client needs:
+What every client needs (for the protected instance: `http://localhost:8089/mcp` and `mcp-client-protected`):
 
 | Setting | Value |
 |---|---|
 | Server URL | the gateway's MCP endpoint, e.g. `http://localhost:8080/mcp` |
 | Client ID | `mcp-client` (public, no secret, PKCE S256) |
-| Scope | none or `mcp:tools`; `mcp:tools` is a default scope of `mcp-client` and puts the gateway into `aud` |
+| Scope | none or `mcp:tools`; `mcp:tools` is a default scope of `mcp-client`; the client's audience mapper puts the gateway into `aud` |
 | Redirect URI | a loopback URI: `http://127.0.0.1/*`, `http://localhost/*` or `http://localhost:6274/*` (MCP Inspector) |
+
+### Claude Code
+
+```powershell
+claude mcp add --transport http --client-id mcp-client --callback-port 8765 northwind http://localhost:8080/mcp
+claude mcp add --transport http --client-id mcp-client-protected --callback-port 8766 northwind-protected http://localhost:8089/mcp
+```
+
+The client ID belongs to the server entry, so each entry gets a token for its own gateway.
 
 ### opencode
 

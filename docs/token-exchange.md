@@ -72,8 +72,45 @@ logs contain at most the OAuth error code (`invalid_grant`), never tokens, secre
 dotnet user-secrets set "Gateway:DownstreamAuth:ClientSecret" "<secret>" --project src/McpAuthGateway.Host
 ```
 
-The public Northwind service accepts no tokens, so the demo keeps `Credential: None`. The protected path is exercised
-by the tests against the TestKit's fake service (below) and, for Keycloak, by an external test.
+The public Northwind service accepts no tokens, so the default instance keeps `Credential: None`. Never combine
+`TokenExchange` with a service you do not trust: it would receive a token of your user.
+
+## Demo: a downstream API that checks for itself
+
+The Compose profile `protected` adds a second gateway instance and a Northwind service that validates the exchanged
+token and asks the same OPA policy again ([ADR-014](adr/014-protected-northwind-sample.md)):
+
+| | `gateway` | `gateway-protected` |
+|---|---|---|
+| URL | `http://localhost:8080/mcp` | `http://localhost:8089/mcp` |
+| Downstream | public Northwind service | `northwind-api` (`samples/McpAuthGateway.Samples.NorthwindApi`) |
+| Token exchange | off | on (`MCPGW_PROTECTED_CREDENTIAL`) |
+| PDP | InMemory (`MCPGW_PDP`) | OPA, shared with the service (`MCPGW_PROTECTED_PDP`) |
+| Audience, gateway client | `http://localhost:8080/mcp` | `http://localhost:8089/mcp` |
+| MCP client | `mcp-client` | `mcp-client-protected` |
+
+```powershell
+# docker/.env needs MCPGW_PROTECTED_CLIENT_SECRET; run "down" first if Keycloak was started with an older realm file
+docker compose -f docker/docker-compose.yml --profile protected up -d --build
+./tools/smoke-test.ps1 -User dave -Gateway http://localhost:8089/mcp -Client mcp-client-protected -Tool employees_query -Arguments '{"select":"LastName,Country"}'
+docker compose -f docker/docker-compose.yml --profile protected logs northwind-api
+```
+
+The service log shows the user's `sub`, the gateway as client, the roles and the decision, never the token. Three things
+to try (set the variables in `docker/.env` and run `up -d` again):
+
+1. **The gateway makes a mistake.** `MCPGW_PROTECTED_PDP=InMemory` and
+   `MCPGW_PROTECTED_POLICY_FILE=/samples/policies/faulty-gateway-policy.json` give the gateway a wrong policy: no row
+   filter for `hr_uk`, and `viewer` may list employees. dave still sees only UK employees, and carol's
+   `employees_query` with `{"select":"LastName"}` fails, because the service asks OPA itself.
+2. **No token exchange.** `MCPGW_PROTECTED_CREDENTIAL=None`: the service answers 401 and the tool call fails. The
+   gateway does not fall back to the caller's token.
+3. **Direct access.** `http://localhost:8090/odata/Employees` answers 401, without a token and with the token a user
+   presents to the gateway (wrong audience).
+
+The service checks, in this order: signature, issuer, lifetime, `aud` = `northwind-api` and `typ` = `Bearer` (401);
+scope `odata.read` and `azp` = the protected gateway (403); the PDP decision for the fields it finds in the query (403,
+or 503 if there is no decision). Then it applies the row constraints to its own rows, including expanded ones.
 
 ## Identity providers
 
@@ -83,6 +120,7 @@ Keycloak 26.4 supports standard token exchange (V2). The realm import (`docker/k
 
 - the gateway client `http://localhost:8080/mcp` (confidential, standard token exchange enabled; its secret comes
   from `MCPGW_GATEWAY_CLIENT_SECRET` in `docker/.env`),
+- the client of the protected instance, `http://localhost:8089/mcp` (the same, secret `MCPGW_PROTECTED_CLIENT_SECRET`),
 - the target client `northwind-api`,
 - the client scope `odata.read` with an audience mapper to `northwind-api`.
 
@@ -120,3 +158,7 @@ the Auth0 path is documented and covered by the TestKit simulation only; enablin
   TestKit's `FakeTokenEndpoint` and the **protected** `FakeODataServer`, which accepts only tokens of the issuer with
   audience `northwind-api` and scope `odata.read`. The call succeeds with the exchanged token; the service refuses the
   incoming token sent directly; the downstream request never contains the incoming token; query rewriting still applies.
+- `tests/McpAuthGateway.Samples.NorthwindApi.Tests`: the sample service alone: token checks, the fields sent to the PDP,
+  row constraints without any filter from the gateway, fail closed.
+- `tests/McpAuthGateway.Host.IntegrationTests/ProtectedNorthwindExternalTests.cs`: the Compose profile end to end with
+  real tokens (CI job `token-exchange`), including the faulty gateway and tokens presented to the wrong instance.
