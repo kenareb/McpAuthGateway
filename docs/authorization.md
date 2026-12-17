@@ -130,7 +130,7 @@ Bump `policy_version` with every policy change, or derive it from the bundle rev
 as an OPA bundle; the decision cache is keyed by it.
 
 ```powershell
-docker run --rm -v ${PWD}/src/McpAuthGateway.Host/policies/opa:/p:ro openpolicyagent/opa:1.23.0 test /p -v
+docker run --rm -v ${PWD}/src/McpAuthGateway.Host/policies/opa:/p:ro openpolicyagent/opa:1.23.2 test /p -v
 ```
 
 ## OpenFGA

@@ -95,8 +95,8 @@ jobs:
       - name: Policy tests (opa test, fga model test)
         run: |
           policies="$PWD/src/McpAuthGateway.Host/policies"
-          docker run --rm -v "$policies/opa:/p:ro" openpolicyagent/opa:1.23.0 check --strict /p
-          docker run --rm -v "$policies/opa:/p:ro" openpolicyagent/opa:1.23.0 test /p -v
+          docker run --rm -v "$policies/opa:/p:ro" openpolicyagent/opa:1.23.2 check --strict /p
+          docker run --rm -v "$policies/opa:/p:ro" openpolicyagent/opa:1.23.2 test /p -v
           docker run --rm -v "$policies/openfga:/w:ro" -w /w openfga/cli:v0.9.0 model test --tests store.fga.yaml
 
       - name: Start OPA and OpenFGA
