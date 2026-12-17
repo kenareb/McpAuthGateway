@@ -46,7 +46,7 @@ services:
       - no-new-privileges:true
 
   openfga:
-    image: openfga/openfga:v1.23.0
+    image: openfga/openfga:v1.23.1
     profiles: ["openfga"]
     # In-memory datastore: the demo store is imported again by openfga-init after every restart.
     command: ["run", "--playground-enabled=false"]
