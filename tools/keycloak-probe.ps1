@@ -1,5 +1,5 @@
 param(
-    [string]$Image = 'quay.io/keycloak/keycloak:26.4',
+    [string]$Image = 'quay.io/keycloak/keycloak:26.8',
     [string]$Gateway = 'http://localhost:5199'
 )
 $ErrorActionPreference = 'Stop'

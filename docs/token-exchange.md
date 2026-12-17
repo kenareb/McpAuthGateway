@@ -116,7 +116,7 @@ or 503 if there is no decision). Then it applies the row constraints to its own 
 
 ### Keycloak (verified)
 
-Keycloak 26.4 supports standard token exchange (V2). The realm import (`docker/keycloak/mcp-realm.json`) contains:
+Keycloak 26.8 supports standard token exchange (V2). The realm import (`docker/keycloak/mcp-realm.json`) contains:
 
 - the gateway client `http://localhost:8080/mcp` (confidential, standard token exchange enabled; its secret comes
   from `MCPGW_GATEWAY_CLIENT_SECRET` in `docker/.env`),

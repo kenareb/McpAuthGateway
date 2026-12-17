@@ -51,7 +51,7 @@ See [spike0-findings.md](spike0-findings.md).
 
 ### RFC 8707 `resource` parameter
 
-Keycloak 26.4 ignores the `resource` parameter; the audience is therefore enforced by the audience mapper of
+Keycloak 26.8 ignores the `resource` parameter; the audience is therefore enforced by the audience mapper of
 the MCP client. MCP clients that send `resource` still work, because the mapper sets the same value.
 
 ## Gateway configuration
