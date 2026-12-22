@@ -20,6 +20,8 @@ A skeleton of an **MCP server that acts as a policy enforcement point (PEP)** fo
 The repository shows architecture rather than features: ports and adapters, fail-closed semantics and architecture
 tests. Details are in [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/README.md).
 
+Read more about this project in my blog posts: [MCP Auth Gateway](https://blog.beranek.de/2026/12/05/mcp-auth-gateway/) and [MCP with Token Exchange](https://blog.beranek.de/2026/12/19/mcp-with-token-exchange-how-the-downstream-api-knows-who-is-asking/). A detailed description of the REGO expressions used for OPA can be found on the blog post [The Policies Explained](https://blog.beranek.de/2026/12/22/mcp-auth-gateway-the-policies-explained/).
+
 ```mermaid
 flowchart LR
     L["LLM app<br/>(MCP client)"] -- "Bearer token, tool arguments" --> G["McpAuthGateway<br/>(PEP)"]
