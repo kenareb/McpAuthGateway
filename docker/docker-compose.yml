@@ -34,7 +34,7 @@ services:
   #   MCPGW_PDP=Opa      docker compose -f docker/docker-compose.yml --profile opa up -d --build
   #   MCPGW_PDP=OpenFga  docker compose -f docker/docker-compose.yml --profile openfga up -d --build
   opa:
-    image: openpolicyagent/opa:1.23.2
+    image: openpolicyagent/opa:1.23.3
     profiles: ["opa", "protected"]
     command: ["run", "--server", "--addr=0.0.0.0:8181", "--ignore=*_test.rego", "/policies"]
     ports:
